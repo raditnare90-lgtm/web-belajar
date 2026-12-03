@@ -454,7 +454,7 @@
       ],
     );
 
-    return form;
+    return el("div", { class: "auth-wrap" }, [form]);
   }
 
   function renderHome() {
@@ -474,6 +474,40 @@
       { value: "menengah", label: "Menengah" },
       { value: "lanjutan", label: "Lanjutan" },
     ];
+
+    const quickTopics = [
+      "Matematika SMA Kelas 10",
+      "Python Dasar",
+      "UTBK SNBT",
+      "Fisika Mekanika",
+      "Bahasa Inggris",
+    ];
+
+    const totalDoneModules = state.curricula.reduce(
+      (sum, c) => sum + c.modules.filter((m) => m.completed).length,
+      0,
+    );
+    const firstName = (state.user?.name || "Pelajar").split(" ")[0];
+
+    const hero = el("div", { class: "hero-header" }, [
+      el("div", { class: "stack", style: "gap:4px" }, [
+        el("span", {
+          class: "badge",
+          style: "align-self:flex-start",
+          text: "Nalarin · oleh Issens",
+        }),
+        el("h1", { class: "hero-title", text: `Halo, ${firstName}` }),
+        el("p", {
+          class: "muted",
+          text: "Mau menguasai topik apa hari ini?",
+        }),
+      ]),
+      el("div", { class: "stat-pill" }, [
+        el("span", {
+          text: `${state.curricula.length} Kurikulum · ${totalDoneModules} Modul Selesai`,
+        }),
+      ]),
+    ]);
 
     const searchCard = el(
       "form",
@@ -504,17 +538,33 @@
         },
       },
       [
-        el("div", { class: "stack" }, [
-          el("h1", { text: "Cari Kurikulum Akurat" }),
+        el("div", { class: "stack", style: "gap:4px" }, [
+          el("h2", { text: "Cari Kurikulum Akurat" }),
           el("p", {
             class: "muted",
-            text: "Ketik topik apa saja, Nalarin akan menyusun kurikulum terstruktur lengkap dengan materi, kuis, dan Tutor AI.",
+            text: "Ketik topik apa saja — Nalarin menyusun kurikulum runtut dengan langkah belajar, kuis selingan, dan Tutor AI.",
           }),
         ]),
         el("div", { class: "field" }, [
           el("label", { for: "topic-input", text: "Topik belajar" }),
           topicInput,
         ]),
+        el(
+          "div",
+          { class: "chip-row" },
+          quickTopics.map((qt) =>
+            el("button", {
+              type: "button",
+              class: "chip",
+              text: qt,
+              onClick: () => {
+                state.topicDraft = qt;
+                topicInput.value = qt;
+                topicInput.focus();
+              },
+            }),
+          ),
+        ),
         el("div", { class: "field" }, [
           el("label", { text: "Tingkat" }),
           makeLiquidPills("level", levels, state.level, (val) => {
@@ -532,72 +582,81 @@
       ],
     );
 
-    const listChildren =
+    const listSection =
       state.curricula.length === 0
-        ? [
-            el("div", {
-              class: "card center muted",
-              text: "Belum ada kurikulum tersimpan. Ketik topik belajar di atas untuk memulai.",
-            }),
-          ]
-        : state.curricula.map((item) => {
-            const done = item.modules.filter((m) => m.completed).length;
-            const total = item.modules.length;
-            const pct = total ? Math.round((done / total) * 100) : 0;
+        ? el("div", {
+            class: "card center muted",
+            text: "Belum ada kurikulum tersimpan. Pilih topik di atas atau ketik topik Anda sendiri untuk mulai belajar.",
+          })
+        : el(
+            "div",
+            { class: "bento-grid" },
+            state.curricula.map((item) => {
+              const done = item.modules.filter((m) => m.completed).length;
+              const total = item.modules.length;
+              const pct = total ? Math.round((done / total) * 100) : 0;
 
-            return el(
-              "div",
-              {
-                class: "list-item clickable",
-                onClick: () => void openCurriculum(item.id),
-              },
-              [
-                el("div", { class: "row between" }, [
-                  el("span", { class: "badge", text: item.level }),
-                  el("button", {
-                    type: "button",
-                    class: "btn btn-danger btn-sm",
-                    text: "Hapus",
-                    onClick: async (e) => {
-                      e.stopPropagation();
-                      try {
-                        await api(
-                          `/api/curricula/${encodeURIComponent(item.id)}`,
-                          { method: "DELETE" },
-                        );
-                        state.curricula = state.curricula.filter(
-                          (c) => c.id !== item.id,
-                        );
-                        render();
-                      } catch (err) {
-                        state.error = err.message;
-                        render();
-                      }
-                    },
-                  }),
-                ]),
-                el("h2", { text: item.topic }),
-                el("p", { class: "muted", text: item.summary }),
-                el("div", { class: "stack" }, [
-                  el("div", { class: "row between small muted" }, [
-                    el("span", { text: `${done}/${total} modul selesai` }),
-                    el("span", { text: `${pct}%` }),
-                  ]),
-                  el("div", { class: "progress-track" }, [
-                    el("div", {
-                      class: "progress-fill",
-                      style: `width:${pct}%`,
+              return el(
+                "div",
+                {
+                  class: "list-item clickable",
+                  onClick: () => void openCurriculum(item.id),
+                },
+                [
+                  el("div", { class: "row between" }, [
+                    el("span", { class: "badge", text: item.level }),
+                    el("button", {
+                      type: "button",
+                      class: "btn btn-danger btn-sm",
+                      text: "Hapus",
+                      onClick: async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await api(
+                            `/api/curricula/${encodeURIComponent(item.id)}`,
+                            { method: "DELETE" },
+                          );
+                          state.curricula = state.curricula.filter(
+                            (c) => c.id !== item.id,
+                          );
+                          render();
+                        } catch (err) {
+                          state.error = err.message;
+                          render();
+                        }
+                      },
                     }),
                   ]),
-                ]),
-              ],
-            );
-          });
+                  el("h2", { text: item.topic }),
+                  el("p", { class: "muted", text: item.summary }),
+                  el("div", { class: "stack", style: "margin-top:auto" }, [
+                    el("div", { class: "row between small muted" }, [
+                      el("span", { text: `${done}/${total} modul selesai` }),
+                      el("span", { text: `${pct}%` }),
+                    ]),
+                    el("div", { class: "progress-track" }, [
+                      el("div", {
+                        class: "progress-fill",
+                        style: `width:${pct}%`,
+                      }),
+                    ]),
+                  ]),
+                ],
+              );
+            }),
+          );
 
-    return el("div", { class: "stack" }, [
+    return el("div", { class: "stack", style: "gap:20px" }, [
+      hero,
       searchCard,
-      el("h2", { text: "Kurikulum Saya" }),
-      ...listChildren,
+      el("div", { class: "section-head" }, [
+        el("h2", { text: "Kurikulum Saya" }),
+        el("span", {
+          class: "small muted",
+          text: `${state.curricula.length} tersimpan`,
+        }),
+      ]),
+      listSection,
     ]);
   }
 
@@ -632,10 +691,16 @@
       ...item.modules.map((mod, idx) =>
         el("div", { class: `list-item ${mod.completed ? "done" : ""}` }, [
           el("div", { class: "row between wrap" }, [
-            el("h3", {
-              class: mod.completed ? "strike" : "",
-              text: `${idx + 1}. ${mod.title}`,
-            }),
+            el("div", { class: "row", style: "gap:12px" }, [
+              el("span", {
+                class: `mod-num ${mod.completed ? "done" : ""}`,
+                text: mod.completed ? "✓" : String(idx + 1).padStart(2, "0"),
+              }),
+              el("h3", {
+                class: mod.completed ? "strike" : "",
+                text: mod.title,
+              }),
+            ]),
             el("div", { class: "row" }, [
               el("button", {
                 type: "button",
