@@ -529,10 +529,123 @@ body::after {
 }
 
 .duo-trophy {
-  font-size: 40px;
+  font-size: 46px;
   line-height: 1;
   text-align: center;
-  animation: popSpring 0.45s var(--spring) both;
+  animation: joyJiggle 0.6s var(--spring) both;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(26px) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-26px) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes joyJiggle {
+  0% {
+    transform: scale(0.92) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.06) rotate(-2.5deg);
+  }
+  50% {
+    transform: scale(1.04) rotate(2.5deg);
+  }
+  75% {
+    transform: scale(1.02) rotate(-1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes xpFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -8px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -64px) scale(0.95);
+  }
+}
+
+@keyframes sparkleBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.3) rotate(220deg);
+  }
+}
+
+.step-card.dir-next {
+  animation: slideInRight 0.38s var(--silk) both;
+}
+
+.step-card.dir-prev {
+  animation: slideInLeft 0.38s var(--silk) both;
+}
+
+.step-card.joy-hit {
+  animation: joyJiggle 0.48s var(--spring) both;
+}
+
+.xp-burst {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  z-index: 99;
+  pointer-events: none;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #166534;
+  background: rgba(240, 253, 244, 0.94);
+  border: 1px solid rgba(52, 199, 89, 0.55);
+  box-shadow: 0 12px 32px rgba(52, 199, 89, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: xpFloatUp 0.95s var(--silk) forwards;
+}
+
+.sparkle-dot {
+  position: fixed;
+  left: 50%;
+  top: 45%;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  z-index: 98;
+  pointer-events: none;
+  animation: sparkleBurst 0.78s var(--silk) forwards;
 }
 
 .footer {

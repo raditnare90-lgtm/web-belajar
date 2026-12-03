@@ -41,19 +41,80 @@
     curricula: [],
     activeCurriculum: null,
     activeModuleId: null,
-    lessonTab: "belajar", // belajar | tutor
     lessonStep: 0,
+    stepDir: "next",
+    joyPulse: false,
     hearts: 3,
     lessonXp: 0,
     quizSelected: {},
     quizChecked: {},
-    tutorMessages: [],
     topicDraft: "",
     level: "pemula",
     busy: false,
     error: "",
     devHealth: null,
   };
+
+  function vibrate(pattern) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    } catch {
+      // Ignore unsupported devices.
+    }
+  }
+
+  function playTone(kind) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      const notes =
+        kind === "ok"
+          ? [523.25, 659.25, 783.99]
+          : kind === "finish"
+            ? [523.25, 659.25, 783.99, 1046.5]
+            : [220, 185];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = kind === "bad" ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.07);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.07 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.07 + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.07);
+        osc.stop(now + i * 0.07 + 0.24);
+      });
+    } catch {
+      // Ignore autoplay restrictions.
+    }
+  }
+
+  function launchJoyEffect(label) {
+    vibrate([18, 28, 40]);
+    playTone(label === "finish" ? "finish" : "ok");
+
+    if (label && label !== "finish") {
+      const pill = el("div", { class: "xp-burst", text: label });
+      document.body.appendChild(pill);
+      setTimeout(() => pill.remove(), 980);
+    }
+
+    const colors = ["#34c759", "#007aff", "#5856d6", "#ffcc00", "#ff2d55"];
+    for (let i = 0; i < 16; i += 1) {
+      const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+      const dist = 65 + Math.random() * 85;
+      const dot = el("div", { class: "sparkle-dot" });
+      dot.style.background = colors[i % colors.length];
+      dot.style.setProperty("--dx", `${Math.round(Math.cos(angle) * dist)}px`);
+      dot.style.setProperty("--dy", `${Math.round(Math.sin(angle) * dist)}px`);
+      document.body.appendChild(dot);
+      setTimeout(() => dot.remove(), 820);
+    }
+  }
 
   // Remembers previous pill thumb position per group for liquid glass glide.
   const pillMemory = {};
@@ -106,29 +167,6 @@
 
     return group;
   }
-
-  const MATH_SYMBOLS = [
-    "²",
-    "³",
-    "√",
-    "π",
-    "×",
-    "÷",
-    "±",
-    "≤",
-    "≥",
-    "≠",
-    "≈",
-    "°",
-    "θ",
-    "α",
-    "β",
-    "Δ",
-    "∑",
-    "∫",
-    "∞",
-    "→",
-  ];
 
   const SUP_MAP = {
     "0": "⁰",
@@ -295,13 +333,13 @@
   async function openLesson(moduleId) {
     if (!state.activeCurriculum) return;
     state.activeModuleId = moduleId;
-    state.lessonTab = "belajar";
     state.lessonStep = 0;
+    state.stepDir = "next";
+    state.joyPulse = false;
     state.hearts = 3;
     state.lessonXp = 0;
     state.quizSelected = {};
     state.quizChecked = {};
-    state.tutorMessages = [];
     state.error = "";
     state.view = "lesson";
     render();
@@ -877,13 +915,8 @@
     const mod = item?.modules.find((m) => m.id === state.activeModuleId);
     if (!item || !mod) return renderHome();
 
-    const tabs = [
-      { value: "belajar", label: "Belajar Bertahap" },
-      { value: "tutor", label: "Tutor AI" },
-    ];
-
     let tabBody = null;
-    if (state.lessonTab === "belajar" && !mod.lesson) {
+    if (!mod.lesson) {
       tabBody = el("div", { class: "card" }, [
         state.busy
           ? el("div", { class: "stack" }, [
@@ -907,7 +940,7 @@
               ])
             : el("p", { class: "muted", text: "Memuat materi…" }),
       ]);
-    } else if (state.lessonTab === "belajar" && mod.lesson) {
+    } else {
       const steps = buildLessonSteps(mod.lesson);
       const stepIdx = Math.min(state.lessonStep, steps.length - 1);
       const current = steps[stepIdx];
@@ -946,7 +979,7 @@
       ]);
 
       let cardContent = [];
-      let cardCls = "card step-card";
+      let cardCls = `card step-card ${state.joyPulse ? "joy-hit" : state.stepDir === "prev" ? "dir-prev" : "dir-next"}`;
 
       if (current.kind === "concept") {
         cardContent = [
@@ -1028,6 +1061,8 @@
                   disabled: checked,
                   onClick: () => {
                     if (checked) return;
+                    vibrate(10);
+                    state.joyPulse = false;
                     state.quizSelected[current.quizIndex] = optIdx;
                     render();
                   },
@@ -1094,6 +1129,7 @@
                 ? "Klaim XP & Kembali"
                 : "Klaim XP & Selesaikan Modul",
               onClick: async () => {
+                vibrate([15, 25, 35]);
                 addXp(totalEarned);
                 if (!mod.completed) {
                   await toggleModule(mod.id, true);
@@ -1108,6 +1144,8 @@
               text: "Ulangi Latihan",
               onClick: () => {
                 state.lessonStep = 0;
+                state.stepDir = "prev";
+                state.joyPulse = false;
                 state.hearts = 3;
                 state.lessonXp = 0;
                 state.quizSelected = {};
@@ -1130,6 +1168,9 @@
                 text: "← Sebelumnya",
                 onClick: () => {
                   if (stepIdx > 0) {
+                    vibrate(8);
+                    state.stepDir = "prev";
+                    state.joyPulse = false;
                     state.lessonStep = stepIdx - 1;
                     render();
                   }
@@ -1149,8 +1190,13 @@
                       state.quizChecked[current.quizIndex] = true;
                       if (selected === current.quiz.answerIndex) {
                         state.lessonXp += 25;
+                        state.joyPulse = true;
+                        launchJoyEffect("+25 XP ✨");
                       } else {
                         state.hearts = Math.max(0, state.hearts - 1);
+                        state.joyPulse = false;
+                        vibrate([45, 30, 45]);
+                        playTone("bad");
                       }
                       render();
                     },
@@ -1163,9 +1209,15 @@
                         ? "Lihat Hasil →"
                         : "Lanjut →",
                     onClick: () => {
+                      vibrate(10);
                       if (!isQuiz) state.lessonXp += 10;
+                      state.stepDir = "next";
+                      state.joyPulse = false;
                       if (stepIdx < steps.length - 1) {
                         state.lessonStep = stepIdx + 1;
+                        if (steps[state.lessonStep]?.kind === "finish") {
+                          launchJoyEffect("finish");
+                        }
                         render();
                       }
                     },
@@ -1177,130 +1229,18 @@
         el("div", { class: cardCls }, cardContent),
         navRow,
       ]);
-    } else if (state.lessonTab === "tutor") {
-      const qInput = el("input", {
-        type: "text",
-        placeholder: "Contoh: Selesaikan x² - 5x + 6 = 0 atau hitung √144",
-        maxlength: 500,
-      });
-
-      const symbolBar = el(
-        "div",
-        { class: "symbol-bar", "aria-label": "Simbol Matematika" },
-        MATH_SYMBOLS.map((sym) =>
-          el("button", {
-            type: "button",
-            class: "sym-btn",
-            text: sym,
-            onClick: () => {
-              const start = qInput.selectionStart ?? qInput.value.length;
-              const end = qInput.selectionEnd ?? qInput.value.length;
-              qInput.value =
-                qInput.value.slice(0, start) + sym + qInput.value.slice(end);
-              qInput.focus();
-              qInput.setSelectionRange(start + sym.length, start + sym.length);
-            },
-          }),
-        ),
-      );
-
-      tabBody = el(
-        "form",
-        {
-          class: "card",
-          onSubmit: async (e) => {
-            e.preventDefault();
-            const q = qInput.value.trim();
-            if (q.length < 2 || state.busy) return;
-            state.tutorMessages.push({ role: "user", text: q });
-            state.error = "";
-            state.busy = true;
-            render();
-            try {
-              const res = await api(
-                `/api/curricula/${encodeURIComponent(item.id)}/ask`,
-                {
-                  method: "POST",
-                  body: { moduleId: mod.id, question: q },
-                },
-              );
-              state.tutorMessages.push({
-                role: "tutor",
-                text: formatMath(res.data.answer),
-              });
-            } catch (err) {
-              state.error = err.message;
-            } finally {
-              state.busy = false;
-              render();
-            }
-          },
-        },
-        [
-          el("h3", { text: "Tanya Tutor AI" }),
-          el("p", {
-            class: "muted",
-            text: "Tanyakan bagian mana saja atau masukkan soal matematika memakai tombol simbol di bawah.",
-          }),
-          state.tutorMessages.length > 0 &&
-            el(
-              "div",
-              { class: "stack" },
-              state.tutorMessages.map((m) =>
-                el("div", {
-                  class: `bubble math-text ${m.role}`,
-                  text: m.text,
-                }),
-              ),
-            ),
-          state.error && el("div", { class: "alert", text: state.error }),
-          symbolBar,
-          el("div", { class: "row" }, [
-            qInput,
-            el("button", {
-              type: "submit",
-              class: "btn",
-              disabled: state.busy,
-              text: state.busy ? "…" : "Kirim",
-            }),
-          ]),
-        ],
-      );
     }
 
     return el("div", { class: "stack" }, [
-      el("button", {
-        type: "button",
-        class: "btn btn-ghost btn-sm",
-        style: "align-self:flex-start",
-        text: "← Kembali ke Daftar Modul",
-        onClick: () => {
-          state.view = "curriculum";
-          state.error = "";
-          render();
-        },
-      }),
-      el("div", { class: "stack" }, [
+      el("div", { class: "stack", style: "gap:4px" }, [
         el("span", {
           class: "badge",
           style: "align-self:flex-start",
           text: `${item.topic} · ${item.level}`,
         }),
         el("h1", { text: mod.title }),
-        el("p", { class: "muted", text: mod.summary }),
       ]),
-      makeLiquidPills("lesson-tab", tabs, state.lessonTab, (val) => {
-        state.lessonTab = val;
-        state.error = "";
-        render();
-      }),
       tabBody,
-      el("button", {
-        type: "button",
-        class: `btn ${mod.completed ? "btn-outline" : ""}`,
-        text: mod.completed ? "Modul Sudah Selesai" : "Tandai Modul Selesai",
-        onClick: () => void toggleModule(mod.id, !mod.completed),
-      }),
     ]);
   }
 
