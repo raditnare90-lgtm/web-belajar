@@ -173,6 +173,8 @@
   const LATEX_SYMBOLS = {
     times: "×",
     cdot: "·",
+    bullet: "•",
+    star: "⋆",
     div: "÷",
     pm: "±",
     mp: "∓",
@@ -183,39 +185,130 @@
     neq: "≠",
     ne: "≠",
     approx: "≈",
+    simeq: "≃",
+    cong: "≅",
+    sim: "∼",
+    propto: "∝",
     equiv: "≡",
     infty: "∞",
     pi: "π",
+    Pi: "Π",
     theta: "θ",
+    Theta: "Θ",
     alpha: "α",
     beta: "β",
     gamma: "γ",
-    lambda: "λ",
-    sigma: "σ",
-    omega: "ω",
-    Delta: "Δ",
+    Gamma: "Γ",
     delta: "δ",
+    Delta: "Δ",
+    epsilon: "ε",
+    varepsilon: "ε",
+    zeta: "ζ",
+    eta: "η",
+    iota: "ι",
+    kappa: "κ",
+    lambda: "λ",
+    Lambda: "Λ",
+    mu: "μ",
+    nu: "ν",
+    xi: "ξ",
+    Xi: "Ξ",
+    rho: "ρ",
+    sigma: "σ",
     Sigma: "Σ",
+    tau: "τ",
+    upsilon: "υ",
+    phi: "φ",
+    varphi: "φ",
+    Phi: "Φ",
+    chi: "χ",
+    psi: "ψ",
+    Psi: "Ψ",
+    omega: "ω",
+    Omega: "Ω",
     sum: "∑",
     prod: "∏",
     int: "∫",
+    oint: "∮",
+    partial: "∂",
+    nabla: "∇",
+    hbar: "ℏ",
+    ell: "ℓ",
     rightarrow: "→",
     to: "→",
     leftarrow: "←",
     leftrightarrow: "↔",
     Rightarrow: "⇒",
+    implies: "⇒",
+    Leftarrow: "⇐",
+    Leftrightarrow: "⇔",
+    iff: "⇔",
+    rightleftharpoons: "⇌",
+    uparrow: "↑",
+    downarrow: "↓",
     degree: "°",
     circ: "°",
     in: "∈",
     notin: "∉",
     subset: "⊂",
+    subseteq: "⊆",
+    supset: "⊃",
+    supseteq: "⊇",
     cup: "∪",
     cap: "∩",
+    emptyset: "∅",
+    varnothing: "∅",
+    setminus: "∖",
     forall: "∀",
     exists: "∃",
+    neg: "¬",
+    lnot: "¬",
+    wedge: "∧",
+    land: "∧",
+    vee: "∨",
+    lor: "∨",
+    therefore: "∴",
+    because: "∵",
     angle: "∠",
+    triangle: "△",
     perp: "⊥",
     parallel: "∥",
+    dots: "…",
+    ldots: "…",
+    cdots: "⋯",
+    vdots: "⋮",
+  };
+
+  const MATH_FUNCS = new Set([
+    "sin",
+    "cos",
+    "tan",
+    "csc",
+    "sec",
+    "cot",
+    "arcsin",
+    "arccos",
+    "arctan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "log",
+    "ln",
+    "exp",
+    "lim",
+    "max",
+    "min",
+    "det",
+    "gcd",
+    "mod",
+  ]);
+
+  const BLACKBOARD = {
+    R: "ℝ",
+    N: "ℕ",
+    Z: "ℤ",
+    Q: "ℚ",
+    C: "ℂ",
   };
 
   function readBracedGroup(str, startIdx) {
@@ -293,11 +386,51 @@
 
         if (cmd === "left" || cmd === "right") continue;
 
-        if (cmd === "text" || cmd === "mathrm") {
+        if (cmd === "text" || cmd === "mathrm" || cmd === "mathbf") {
           while (i < len && expr[i] === " ") i += 1;
           const grp = readBracedGroup(expr, i);
           i = grp.next;
           frag.appendChild(document.createTextNode(grp.content));
+          continue;
+        }
+
+        if (cmd === "mathbb") {
+          while (i < len && expr[i] === " ") i += 1;
+          const grp = readBracedGroup(expr, i);
+          i = grp.next;
+          frag.appendChild(
+            document.createTextNode(BLACKBOARD[grp.content] ?? grp.content),
+          );
+          continue;
+        }
+
+        if (cmd === "vec") {
+          while (i < len && expr[i] === " ") i += 1;
+          const grp = readBracedGroup(expr, i);
+          i = grp.next;
+          const v = document.createElement("span");
+          v.className = "m-vec";
+          v.appendChild(renderFormulaFragment(grp.content));
+          frag.appendChild(v);
+          continue;
+        }
+
+        if (cmd === "bar" || cmd === "overline") {
+          while (i < len && expr[i] === " ") i += 1;
+          const grp = readBracedGroup(expr, i);
+          i = grp.next;
+          const ov = document.createElement("span");
+          ov.className = "m-over";
+          ov.appendChild(renderFormulaFragment(grp.content));
+          frag.appendChild(ov);
+          continue;
+        }
+
+        if (MATH_FUNCS.has(cmd)) {
+          const fn = document.createElement("span");
+          fn.className = "m-func";
+          fn.textContent = cmd;
+          frag.appendChild(fn);
           continue;
         }
 
@@ -1235,6 +1368,32 @@
       let cardCls = `card step-card ${state.joyPulse ? "joy-hit" : state.stepDir === "prev" ? "dir-prev" : "dir-next"}`;
 
       if (current.kind === "concept") {
+        const img = mod.lesson.image;
+        const googleImgUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${item.topic} ${mod.title}`)}`;
+        const figureEl = img?.url
+          ? el("figure", { class: "lesson-figure" }, [
+              el("img", {
+                src: img.url,
+                alt: img.caption || mod.title,
+                loading: "lazy",
+                onError: (e) => {
+                  const fig = e.target?.closest("figure");
+                  if (fig) fig.remove();
+                },
+              }),
+              el("figcaption", { class: "lesson-figcaption" }, [
+                el("span", { text: `Ilustrasi: ${img.caption || mod.title}` }),
+                el("a", {
+                  class: "source-link",
+                  href: googleImgUrl,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  text: "Lihat gambar lain di Google ↗",
+                }),
+              ]),
+            ])
+          : null;
+
         cardContent = [
           el("span", {
             class: "badge",
@@ -1242,6 +1401,7 @@
             text: current.badge,
           }),
           el("h2", { text: current.title }),
+          figureEl,
           el("p", {
             class: "math-text",
             math: current.body,

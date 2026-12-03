@@ -49,6 +49,11 @@ export function createApp({
     createHelmet({
       // Browser clients (TRUSTED_ORIGINS) are other origins of the same site.
       crossOriginResourcePolicy: { policy: "same-site" },
+      contentSecurityPolicy: {
+        directives: {
+          "img-src": ["'self'", "data:", "https://upload.wikimedia.org"],
+        },
+      },
     }),
   );
 

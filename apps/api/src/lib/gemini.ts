@@ -52,6 +52,7 @@ const aiLessonSchema = z.object({
   explanation: z.string().trim().min(20).max(4000),
   keyPoints: z.array(z.string().trim().min(3).max(240)).min(2).max(6),
   example: z.string().trim().min(10).max(1500),
+  imageQuery: z.string().trim().max(120).optional(),
   quiz: z
     .array(
       z
@@ -242,6 +243,66 @@ async function callGeminiCurriculum(input: {
   };
 }
 
+type WikiQueryResponse = {
+  query?: {
+    pages?: Record<
+      string,
+      { title?: string; thumbnail?: { source?: string } }
+    >;
+  };
+};
+
+// Fetches an educational diagram/photo from allow-listed Wikipedia APIs (never forwards cookies).
+async function findEducationalImage(
+  query: string,
+): Promise<{ url: string; caption: string } | undefined> {
+  const cleaned = query.trim();
+  if (cleaned.length < 2) return undefined;
+
+  for (const host of ["en.wikipedia.org", "id.wikipedia.org"]) {
+    try {
+      const url = new URL(`https://${host}/w/api.php`);
+      url.searchParams.set("action", "query");
+      url.searchParams.set("generator", "search");
+      url.searchParams.set("gsrsearch", cleaned);
+      url.searchParams.set("gsrlimit", "4");
+      url.searchParams.set("prop", "pageimages");
+      url.searchParams.set("piprop", "thumbnail");
+      url.searchParams.set("pithumbsize", "800");
+      url.searchParams.set("format", "json");
+
+      const res = await fetch(url.toString(), {
+        headers: { "User-Agent": "NalarinApp/1.0 (Educational Study App)" },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as WikiQueryResponse;
+      const pages = Object.values(data.query?.pages ?? {});
+      for (const page of pages) {
+        const src = page.thumbnail?.source;
+        if (!src) continue;
+        try {
+          const parsed = new URL(src);
+          if (
+            parsed.protocol === "https:" &&
+            parsed.hostname === "upload.wikimedia.org"
+          ) {
+            return {
+              url: src,
+              caption: page.title || cleaned,
+            };
+          }
+        } catch {
+          continue;
+        }
+      }
+    } catch {
+      // Non-fatal: lesson still works cleanly without an image.
+    }
+  }
+  return undefined;
+}
+
 async function callGeminiLesson(input: {
   topic: string;
   level: CurriculumLevel;
@@ -254,15 +315,17 @@ async function callGeminiLesson(input: {
     `Modul: "${input.moduleTitle}".`,
     `Kompetensi: ${input.objectives.join("; ")}.`,
     "Jika materi berkaitan dengan matematika, fisika, atau kimia, tuliskan setiap rumus di dalam tanda $...$ memakai LaTeX standar (misal $\\frac{a}{b}$, $\\sqrt{x^2 + y^2}$, $L = \\pi r^2$, $x_1, x_2$, $\\leq$, $\\geq$, $\\neq$, $\\pm$, $\\times$, $\\theta$) agar dirender sebagai rumus buku teks asli.",
+    'Sertakan juga field "imageQuery" berisi 2-4 kata kunci bahasa Inggris untuk mencari diagram/ilustrasi/foto edukasi yang relevan di Wikipedia (misal "Pythagorean theorem", "Animal cell", "Newton laws", "Photosynthesis").',
     "Jawab HANYA dalam format JSON valid tanpa teks tambahan, dengan struktur persis:",
-    '{"explanation":"penjelasan konsep 2-3 paragraf singkat yang mudah dipahami","keyPoints":["Poin penting 1","Poin penting 2","Poin penting 3"],"example":"1 contoh nyata atau langkah pengerjaan sederhana","quiz":[{"question":"Pertanyaan latihan","options":["Pilihan A","Pilihan B","Pilihan C","Pilihan D"],"answerIndex":0,"explanation":"Pembahasan singkat kenapa jawaban itu benar"}]}',
+    '{"explanation":"penjelasan konsep 2-3 paragraf singkat yang mudah dipahami","keyPoints":["Poin penting 1","Poin penting 2","Poin penting 3"],"example":"1 contoh nyata atau langkah pengerjaan sederhana","imageQuery":"short visual keyword in English","quiz":[{"question":"Pertanyaan latihan","options":["Pilihan A","Pilihan B","Pilihan C","Pilihan D"],"answerIndex":0,"explanation":"Pembahasan singkat kenapa jawaban itu benar"}]}',
     "Buat 3 soal kuis pilihan ganda dengan 4 pilihan masing-masing.",
   ].join("\n");
 
   const { rawText } = await requestGemini(prompt, true);
 
+  let parsed: z.infer<typeof aiLessonSchema>;
   try {
-    return aiLessonSchema.parse(extractJson(rawText));
+    parsed = aiLessonSchema.parse(extractJson(rawText));
   } catch {
     throw new HttpError(
       502,
@@ -270,6 +333,18 @@ async function callGeminiLesson(input: {
       "Format materi & kuis dari Gemini tidak valid. Silakan coba lagi.",
     );
   }
+
+  const image = await findEducationalImage(
+    parsed.imageQuery || `${input.topic} ${input.moduleTitle}`,
+  );
+
+  return {
+    explanation: parsed.explanation,
+    keyPoints: parsed.keyPoints,
+    example: parsed.example,
+    quiz: parsed.quiz,
+    ...(image ? { image } : {}),
+  };
 }
 
 async function callGeminiTutor(input: {

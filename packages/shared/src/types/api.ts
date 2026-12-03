@@ -34,11 +34,17 @@ export type CurriculumQuizItem = {
   explanation: string;
 };
 
+export type CurriculumLessonImage = {
+  url: string;
+  caption: string;
+};
+
 export type CurriculumLesson = {
   explanation: string;
   keyPoints: string[];
   example: string;
   quiz: CurriculumQuizItem[];
+  image?: CurriculumLessonImage;
 };
 
 export type CurriculumModule = {
