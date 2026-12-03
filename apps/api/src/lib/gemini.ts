@@ -253,7 +253,7 @@ async function callGeminiLesson(input: {
     `Topik kurikulum: "${input.topic}" (${LEVEL_LABELS[input.level]}).`,
     `Modul: "${input.moduleTitle}".`,
     `Kompetensi: ${input.objectives.join("; ")}.`,
-    "Jika materi berkaitan dengan matematika, fisika, atau kimia, tuliskan rumus dengan rapi menggunakan simbol matematika standar (×, ÷, ±, √, ², ³, π, θ, ≤, ≥, ≠, °, ∑, ∫, →) atau notasi LaTeX singkat ($...$).",
+    "Jika materi berkaitan dengan matematika, fisika, atau kimia, tuliskan setiap rumus di dalam tanda $...$ memakai LaTeX standar (misal $\\frac{a}{b}$, $\\sqrt{x^2 + y^2}$, $L = \\pi r^2$, $x_1, x_2$, $\\leq$, $\\geq$, $\\neq$, $\\pm$, $\\times$, $\\theta$) agar dirender sebagai rumus buku teks asli.",
     "Jawab HANYA dalam format JSON valid tanpa teks tambahan, dengan struktur persis:",
     '{"explanation":"penjelasan konsep 2-3 paragraf singkat yang mudah dipahami","keyPoints":["Poin penting 1","Poin penting 2","Poin penting 3"],"example":"1 contoh nyata atau langkah pengerjaan sederhana","quiz":[{"question":"Pertanyaan latihan","options":["Pilihan A","Pilihan B","Pilihan C","Pilihan D"],"answerIndex":0,"explanation":"Pembahasan singkat kenapa jawaban itu benar"}]}',
     "Buat 3 soal kuis pilihan ganda dengan 4 pilihan masing-masing.",

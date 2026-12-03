@@ -170,86 +170,279 @@
     return group;
   }
 
-  const SUP_MAP = {
-    "0": "⁰",
-    "1": "¹",
-    "2": "²",
-    "3": "³",
-    "4": "⁴",
-    "5": "⁵",
-    "6": "⁶",
-    "7": "⁷",
-    "8": "⁸",
-    "9": "⁹",
-    "+": "⁺",
-    "-": "⁻",
-    n: "ⁿ",
-    i: "ⁱ",
+  const LATEX_SYMBOLS = {
+    times: "×",
+    cdot: "·",
+    div: "÷",
+    pm: "±",
+    mp: "∓",
+    leq: "≤",
+    le: "≤",
+    geq: "≥",
+    ge: "≥",
+    neq: "≠",
+    ne: "≠",
+    approx: "≈",
+    equiv: "≡",
+    infty: "∞",
+    pi: "π",
+    theta: "θ",
+    alpha: "α",
+    beta: "β",
+    gamma: "γ",
+    lambda: "λ",
+    sigma: "σ",
+    omega: "ω",
+    Delta: "Δ",
+    delta: "δ",
+    Sigma: "Σ",
+    sum: "∑",
+    prod: "∏",
+    int: "∫",
+    rightarrow: "→",
+    to: "→",
+    leftarrow: "←",
+    leftrightarrow: "↔",
+    Rightarrow: "⇒",
+    degree: "°",
+    circ: "°",
+    in: "∈",
+    notin: "∉",
+    subset: "⊂",
+    cup: "∪",
+    cap: "∩",
+    forall: "∀",
+    exists: "∃",
+    angle: "∠",
+    perp: "⊥",
+    parallel: "∥",
   };
-  const SUB_MAP = {
-    "0": "₀",
-    "1": "₁",
-    "2": "₂",
-    "3": "₃",
-    "4": "₄",
-    "5": "₅",
-    "6": "₆",
-    "7": "₇",
-    "8": "₈",
-    "9": "₉",
-    "+": "₊",
-    "-": "₋",
-  };
 
-  function toSup(str) {
-    return [...str].map((ch) => SUP_MAP[ch] ?? ch).join("");
-  }
-
-  function toSub(str) {
-    return [...str].map((ch) => SUB_MAP[ch] ?? ch).join("");
-  }
-
-  // Converts common LaTeX math expressions into clean Unicode symbols safely.
-  function formatMath(input) {
-    if (!input) return "";
-    let s = String(input);
-    // Strip $...$ and $$...$$ delimiters while preserving inner formula.
-    s = s.replace(/\$\$([\s\S]*?)\$\$/g, "$1").replace(/\$([^$\n]+?)\$/g, "$1");
-    // Common LaTeX commands -> clean mathematical Unicode.
-    const reps = [
-      [/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)"],
-      [/\\sqrt\{([^{}]+)\}/g, "√($1)"],
-      [/\\times/g, "×"],
-      [/\\cdot/g, "·"],
-      [/\\div/g, "÷"],
-      [/\\pm/g, "±"],
-      [/\\leq|\\le\b/g, "≤"],
-      [/\\geq|\\ge\b/g, "≥"],
-      [/\\neq|\\ne\b/g, "≠"],
-      [/\\approx/g, "≈"],
-      [/\\infty/g, "∞"],
-      [/\\pi\b/g, "π"],
-      [/\\theta\b/g, "θ"],
-      [/\\alpha\b/g, "α"],
-      [/\\beta\b/g, "β"],
-      [/\\gamma\b/g, "γ"],
-      [/\\Delta\b/g, "Δ"],
-      [/\\delta\b/g, "δ"],
-      [/\\sum\b/g, "∑"],
-      [/\\int\b/g, "∫"],
-      [/\\rightarrow|\\to\b/g, "→"],
-      [/\\leftrightarrow/g, "↔"],
-      [/\\degree|\\circ\b/g, "°"],
-      [/\\left|\\right/g, ""],
-    ];
-    for (const [pattern, replacement] of reps) {
-      s = s.replace(pattern, replacement);
+  function readBracedGroup(str, startIdx) {
+    if (str[startIdx] !== "{") {
+      return { content: str[startIdx] ?? "", next: startIdx + 1 };
     }
-    s = s.replace(/\^\{([^{}]+)\}/g, (_m, g) => toSup(g));
-    s = s.replace(/\^([0-9ni+-])/g, (_m, g) => toSup(g));
-    s = s.replace(/_\{([^{}]+)\}/g, (_m, g) => toSub(g));
-    s = s.replace(/_([0-9+-])/g, (_m, g) => toSub(g));
-    return s;
+    let depth = 0;
+    let i = startIdx;
+    while (i < str.length) {
+      if (str[i] === "{") depth += 1;
+      else if (str[i] === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          return { content: str.slice(startIdx + 1, i), next: i + 1 };
+        }
+      }
+      i += 1;
+    }
+    return { content: str.slice(startIdx + 1), next: str.length };
+  }
+
+  // Renders a LaTeX/math expression into authentic textbook DOM nodes (safe, zero innerHTML).
+  function renderFormulaFragment(expr) {
+    const frag = document.createDocumentFragment();
+    let i = 0;
+    const len = expr.length;
+
+    while (i < len) {
+      const ch = expr[i];
+
+      if (ch === "\\") {
+        let j = i + 1;
+        while (j < len && /[a-zA-Z]/.test(expr[j])) j += 1;
+        const cmd = expr.slice(i + 1, j);
+        i = j;
+
+        if (cmd === "frac" || cmd === "dfrac" || cmd === "tfrac") {
+          while (i < len && expr[i] === " ") i += 1;
+          const num = readBracedGroup(expr, i);
+          i = num.next;
+          while (i < len && expr[i] === " ") i += 1;
+          const den = readBracedGroup(expr, i);
+          i = den.next;
+          const frac = document.createElement("span");
+          frac.className = "m-frac";
+          const numEl = document.createElement("span");
+          numEl.className = "m-num";
+          numEl.appendChild(renderFormulaFragment(num.content));
+          const denEl = document.createElement("span");
+          denEl.className = "m-den";
+          denEl.appendChild(renderFormulaFragment(den.content));
+          frac.appendChild(numEl);
+          frac.appendChild(denEl);
+          frag.appendChild(frac);
+          continue;
+        }
+
+        if (cmd === "sqrt") {
+          while (i < len && expr[i] === " ") i += 1;
+          const body = readBracedGroup(expr, i);
+          i = body.next;
+          const wrap = document.createElement("span");
+          wrap.className = "m-sqrt";
+          const rad = document.createElement("span");
+          rad.className = "m-rad";
+          rad.textContent = "√";
+          const radBody = document.createElement("span");
+          radBody.className = "m-radicand";
+          radBody.appendChild(renderFormulaFragment(body.content));
+          wrap.appendChild(rad);
+          wrap.appendChild(radBody);
+          frag.appendChild(wrap);
+          continue;
+        }
+
+        if (cmd === "left" || cmd === "right") continue;
+
+        if (cmd === "text" || cmd === "mathrm") {
+          while (i < len && expr[i] === " ") i += 1;
+          const grp = readBracedGroup(expr, i);
+          i = grp.next;
+          frag.appendChild(document.createTextNode(grp.content));
+          continue;
+        }
+
+        if (LATEX_SYMBOLS[cmd]) {
+          const sym = document.createElement("span");
+          sym.className = /[=<>≤≥≠≈±×÷→←↔⇒]/.test(LATEX_SYMBOLS[cmd])
+            ? "m-op"
+            : "";
+          sym.textContent = LATEX_SYMBOLS[cmd];
+          frag.appendChild(sym);
+          continue;
+        }
+
+        if (cmd) {
+          frag.appendChild(document.createTextNode(cmd));
+        } else if (i < len) {
+          frag.appendChild(document.createTextNode(expr[i]));
+          i += 1;
+        }
+        continue;
+      }
+
+      if (ch === "^" || ch === "_") {
+        const isSup = ch === "^";
+        i += 1;
+        const grp = readBracedGroup(expr, i);
+        i = grp.next;
+        const tag = document.createElement(isSup ? "sup" : "sub");
+        tag.className = isSup ? "m-sup" : "m-sub";
+        tag.appendChild(renderFormulaFragment(grp.content));
+        frag.appendChild(tag);
+        continue;
+      }
+
+      if (ch === "√" && expr[i + 1] === "(") {
+        const close = expr.indexOf(")", i + 2);
+        if (close > i + 2) {
+          const inner = expr.slice(i + 2, close);
+          i = close + 1;
+          const wrap = document.createElement("span");
+          wrap.className = "m-sqrt";
+          const rad = document.createElement("span");
+          rad.className = "m-rad";
+          rad.textContent = "√";
+          const radBody = document.createElement("span");
+          radBody.className = "m-radicand";
+          radBody.appendChild(renderFormulaFragment(inner));
+          wrap.appendChild(rad);
+          wrap.appendChild(radBody);
+          frag.appendChild(wrap);
+          continue;
+        }
+      }
+
+      if (/[=+\-×÷≤≥≠≈±<>]/.test(ch)) {
+        const op = document.createElement("span");
+        op.className = "m-op";
+        op.textContent = ch === "-" ? "−" : ch;
+        frag.appendChild(op);
+        i += 1;
+        continue;
+      }
+
+      if (/[a-zA-Z]/.test(ch)) {
+        let j = i;
+        while (j < len && /[a-zA-Z]/.test(expr[j])) j += 1;
+        const word = expr.slice(i, j);
+        i = j;
+        if (word.length === 1) {
+          const v = document.createElement("span");
+          v.className = "m-var";
+          v.textContent = word;
+          frag.appendChild(v);
+        } else {
+          frag.appendChild(document.createTextNode(word));
+        }
+        continue;
+      }
+
+      if (ch === "{" || ch === "}") {
+        i += 1;
+        continue;
+      }
+
+      frag.appendChild(document.createTextNode(ch));
+      i += 1;
+    }
+
+    return frag;
+  }
+
+  // Splits prose + $...$ / $$...$$ math segments and renders authentic math DOM nodes.
+  function renderMathNodes(input) {
+    const frag = document.createDocumentFragment();
+    if (!input) return frag;
+    const text = String(input);
+    const tokenRe = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+    let last = 0;
+    let match;
+
+    while ((match = tokenRe.exec(text)) !== null) {
+      if (match.index > last) {
+        frag.appendChild(renderProseMath(text.slice(last, match.index)));
+      }
+      const isBlock = match[1] !== undefined;
+      const formula = (match[1] ?? match[2] ?? "").trim();
+      const box = document.createElement("span");
+      box.className = isBlock ? "m-block" : "m-inline";
+      box.appendChild(renderFormulaFragment(formula));
+      frag.appendChild(box);
+      last = tokenRe.lastIndex;
+    }
+
+    if (last < text.length) {
+      frag.appendChild(renderProseMath(text.slice(last)));
+    }
+    return frag;
+  }
+
+  // Handles stray LaTeX or √(...) / ^ / _ that AI writes outside $...$.
+  function renderProseMath(str) {
+    const frag = document.createDocumentFragment();
+    if (!/\\(?:frac|sqrt|times|div|pm|leq|geq|neq|approx|pi|theta|alpha|beta|Delta|sum|int|infty|rightarrow)|√\(|[A-Za-z0-9)][\^_](?:\{[^{}]+\}|[0-9ni+-])/.test(str)) {
+      frag.appendChild(document.createTextNode(str));
+      return frag;
+    }
+    // Extract math-like chunks so prose words stay upright and crisp.
+    const chunkRe =
+      /\\(?:frac|dfrac|tfrac)\{[^{}]+\}\{[^{}]+\}|\\sqrt\{[^{}]+\}|√\([^()]+\)|\\(?:times|cdot|div|pm|leq|le|geq|ge|neq|ne|approx|pi|theta|alpha|beta|gamma|Delta|delta|sum|int|infty|rightarrow|to|degree|circ)\b|[A-Za-z0-9)]+(?:[\^_](?:\{[^{}]+\}|[0-9ni+-]))+/g;
+    let last = 0;
+    let m;
+    while ((m = chunkRe.exec(str)) !== null) {
+      if (m.index > last) {
+        frag.appendChild(document.createTextNode(str.slice(last, m.index)));
+      }
+      const span = document.createElement("span");
+      span.className = "m-inline";
+      span.appendChild(renderFormulaFragment(m[0]));
+      frag.appendChild(span);
+      last = chunkRe.lastIndex;
+    }
+    if (last < str.length) {
+      frag.appendChild(document.createTextNode(str.slice(last)));
+    }
+    return frag;
   }
 
   function el(tag, attrs = {}, children = []) {
@@ -257,6 +450,7 @@
     for (const [k, v] of Object.entries(attrs)) {
       if (k === "class") node.className = v;
       else if (k === "text") node.textContent = v;
+      else if (k === "math") node.appendChild(renderMathNodes(v));
       else if (k.startsWith("on") && typeof v === "function") {
         node.addEventListener(k.slice(2).toLowerCase(), v);
       } else if (v !== undefined && v !== null && v !== false) {
@@ -545,7 +739,7 @@
         ]),
         el("div", { class: "flip-face back center-back" }, [
           el("span", { class: "badge", text: "Jawaban" }),
-          el("h1", { text: "L = π · r²" }),
+          el("h1", { math: "$L = \\pi r^2$" }),
           el("span", {
             class: "flip-hint",
             text: "Ketuk lagi untuk membalik ↻",
@@ -945,7 +1139,7 @@
       cardKey: "example",
       badge: "Kartu Kilas · Contoh",
       prompt: restParas
-        ? formatMath(restParas)
+        ? restParas
         : "Bayangkan contoh nyata penerapannya, lalu balik kartu untuk melihat pembahasannya.",
       answerTitle: "Contoh Penerapan",
       answerBody: lesson.example,
@@ -1050,7 +1244,7 @@
           el("h2", { text: current.title }),
           el("p", {
             class: "math-text",
-            text: formatMath(current.body),
+            math: current.body,
           }),
         ];
       } else if (current.kind === "flashcard") {
@@ -1063,7 +1257,7 @@
               el("span", { class: "badge", text: "Pertanyaan / Ingat Kembali" }),
               el("h2", {
                 class: "math-text",
-                text: formatMath(current.prompt),
+                math: current.prompt,
               }),
               el("span", {
                 class: "flip-hint",
@@ -1076,13 +1270,11 @@
                 ? el(
                     "ul",
                     { class: "clean" },
-                    current.points.map((pt) =>
-                      el("li", { text: formatMath(pt) }),
-                    ),
+                    current.points.map((pt) => el("li", { math: pt })),
                   )
                 : el("p", {
                     class: "math-text",
-                    text: formatMath(current.answerBody),
+                    math: current.answerBody,
                   }),
               el("span", {
                 class: "flip-hint",
@@ -1126,7 +1318,7 @@
           }),
           el("h2", {
             class: "math-text",
-            text: formatMath(q.question),
+            math: q.question,
           }),
           el(
             "div",
@@ -1155,7 +1347,7 @@
                     class: "duo-opt-key",
                     text: letters[optIdx] || String(optIdx + 1),
                   }),
-                  el("span", { text: formatMath(opt) }),
+                  el("span", { math: opt }),
                 ],
               );
             }),
@@ -1169,7 +1361,7 @@
               }),
               el("span", {
                 class: "math-text small",
-                text: formatMath(q.explanation),
+                math: q.explanation,
               }),
             ]),
         ];
