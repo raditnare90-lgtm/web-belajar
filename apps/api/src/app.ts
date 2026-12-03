@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { resolve } from "node:path";
-import express, { type Request } from "express";
+import express, { type Request, type RequestHandler } from "express";
 import cors from "cors";
-import helmet from "helmet";
+import helmet, { type HelmetOptions } from "helmet";
 import { pinoHttp } from "pino-http";
 import { toNodeHandler } from "better-auth/node";
 import { env, trustProxySetting } from "./config/env";
@@ -31,6 +31,13 @@ function originalUrl(req: IncomingMessage) {
   return (req as Partial<Request>).originalUrl ?? req.url ?? "";
 }
 
+// Handles both ESM and CJS/Vercel TypeScript interop for helmet's default export.
+type HelmetFn = (options?: Readonly<HelmetOptions>) => RequestHandler;
+const createHelmet: HelmetFn =
+  typeof helmet === "function"
+    ? (helmet as unknown as HelmetFn)
+    : (helmet as unknown as { default: HelmetFn }).default;
+
 export function createApp({
   logger = defaultLogger,
 }: { logger?: Logger } = {}) {
@@ -39,7 +46,7 @@ export function createApp({
   app.set("trust proxy", trustProxySetting());
 
   app.use(
-    helmet({
+    createHelmet({
       // Browser clients (TRUSTED_ORIGINS) are other origins of the same site.
       crossOriginResourcePolicy: { policy: "same-site" },
     }),
@@ -104,10 +111,12 @@ export function createApp({
 
   app.use("/api", apiRouter);
 
-  const publicDir = existsSync(resolve(import.meta.dirname, "../public"))
-    ? resolve(import.meta.dirname, "../public")
-    : resolve(process.cwd(), "public");
-  if (existsSync(publicDir)) {
+  const publicDir = [
+    resolve(import.meta.dirname, "../public"),
+    resolve(process.cwd(), "public"),
+    resolve(process.cwd(), "apps/api/public"),
+  ].find((dir) => existsSync(dir));
+  if (publicDir) {
     app.use(express.static(publicDir));
   }
 
@@ -115,3 +124,5 @@ export function createApp({
   app.use(errorHandler);
   return app;
 }
+
+export default createApp();
