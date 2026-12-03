@@ -1,0 +1,808 @@
+(() => {
+  const appEl = document.getElementById("app");
+  const brandBtn = document.getElementById("brand-btn");
+  const devBtn = document.getElementById("dev-btn");
+  const logoutBtn = document.getElementById("logout-btn");
+
+  const state = {
+    user: null,
+    view: "loading", // auth | home | curriculum | lesson | dev
+    authMode: "signin", // signin | signup
+    curricula: [],
+    activeCurriculum: null,
+    activeModuleId: null,
+    lessonTab: "materi", // materi | kuis | tutor
+    quizAnswers: {},
+    tutorMessages: [],
+    level: "pemula",
+    busy: false,
+    error: "",
+    devHealth: null,
+  };
+
+  function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on") && typeof v === "function") {
+        node.addEventListener(k.slice(2).toLowerCase(), v);
+      } else if (v !== undefined && v !== null && v !== false) {
+        node.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    for (const child of Array.isArray(children) ? children : [children]) {
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(
+        typeof child === "string" ? document.createTextNode(child) : child,
+      );
+    }
+    return node;
+  }
+
+  async function api(path, { method = "GET", body } = {}) {
+    const res = await fetch(path, {
+      method,
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg =
+        data?.error?.message ||
+        data?.message ||
+        `Permintaan gagal (${res.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  async function loadSession() {
+    try {
+      const data = await api("/api/auth/get-session");
+      state.user = data?.user ?? null;
+      if (state.user) {
+        state.view = "home";
+        await loadCurricula();
+      } else {
+        state.view = "auth";
+      }
+    } catch {
+      state.user = null;
+      state.view = "auth";
+    }
+    render();
+  }
+
+  async function loadCurricula() {
+    const res = await api("/api/curricula?limit=50");
+    state.curricula = res?.data ?? [];
+  }
+
+  async function openCurriculum(id) {
+    state.error = "";
+    state.busy = true;
+    render();
+    try {
+      const res = await api(`/api/curricula/${encodeURIComponent(id)}`);
+      state.activeCurriculum = res.data;
+      state.view = "curriculum";
+    } catch (err) {
+      state.error = err.message;
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function openLesson(moduleId) {
+    if (!state.activeCurriculum) return;
+    state.activeModuleId = moduleId;
+    state.lessonTab = "materi";
+    state.quizAnswers = {};
+    state.tutorMessages = [];
+    state.error = "";
+    state.view = "lesson";
+    render();
+
+    const mod = state.activeCurriculum.modules.find((m) => m.id === moduleId);
+    if (mod && !mod.lesson) {
+      state.busy = true;
+      render();
+      try {
+        const res = await api(
+          `/api/curricula/${encodeURIComponent(state.activeCurriculum.id)}/lesson`,
+          { method: "POST", body: { moduleId } },
+        );
+        state.activeCurriculum = res.data;
+      } catch (err) {
+        state.error = err.message;
+      } finally {
+        state.busy = false;
+        render();
+      }
+    }
+  }
+
+  async function toggleModule(moduleId, completed) {
+    if (!state.activeCurriculum) return;
+    try {
+      const res = await api(
+        `/api/curricula/${encodeURIComponent(state.activeCurriculum.id)}/modules`,
+        { method: "PATCH", body: { moduleId, completed } },
+      );
+      state.activeCurriculum = res.data;
+      state.curricula = state.curricula.map((c) =>
+        c.id === res.data.id ? res.data : c,
+      );
+      render();
+    } catch (err) {
+      state.error = err.message;
+      render();
+    }
+  }
+
+  function renderAuth() {
+    const isSignUp = state.authMode === "signup";
+    const nameInput = el("input", {
+      type: "text",
+      id: "auth-name",
+      placeholder: "Nama lengkap",
+      required: true,
+    });
+    const emailInput = el("input", {
+      type: "email",
+      id: "auth-email",
+      placeholder: "nama@email.com",
+      required: true,
+    });
+    const passInput = el("input", {
+      type: "password",
+      id: "auth-pass",
+      placeholder: "Minimal 8 karakter",
+      required: true,
+    });
+
+    const form = el(
+      "form",
+      {
+        class: "card",
+        onSubmit: async (e) => {
+          e.preventDefault();
+          state.error = "";
+          state.busy = true;
+          render();
+          try {
+            if (isSignUp) {
+              await api("/api/auth/sign-up/email", {
+                method: "POST",
+                body: {
+                  name: nameInput.value.trim(),
+                  email: emailInput.value.trim(),
+                  password: passInput.value,
+                },
+              });
+            } else {
+              await api("/api/auth/sign-in/email", {
+                method: "POST",
+                body: {
+                  email: emailInput.value.trim(),
+                  password: passInput.value,
+                },
+              });
+            }
+            await loadSession();
+          } catch (err) {
+            state.error = err.message;
+            state.busy = false;
+            render();
+          }
+        },
+      },
+      [
+        el("div", { class: "stack" }, [
+          el("span", { class: "badge", text: "Nalarin · oleh Issens" }),
+          el("h1", {
+            text: isSignUp ? "Buat Akun Baru" : "Masuk ke Nalarin",
+          }),
+          el("p", {
+            class: "muted",
+            text: "Belajar lebih terarah dengan pencarian kurikulum akurat, materi ringkas, kuis instan, dan Tutor AI.",
+          }),
+        ]),
+        isSignUp &&
+          el("div", { class: "field" }, [
+            el("label", { for: "auth-name", text: "Nama" }),
+            nameInput,
+          ]),
+        el("div", { class: "field" }, [
+          el("label", { for: "auth-email", text: "Email" }),
+          emailInput,
+        ]),
+        el("div", { class: "field" }, [
+          el("label", { for: "auth-pass", text: "Password" }),
+          passInput,
+        ]),
+        state.error && el("div", { class: "alert", text: state.error }),
+        el("button", {
+          type: "submit",
+          class: "btn",
+          disabled: state.busy,
+          text: state.busy
+            ? "Memproses…"
+            : isSignUp
+              ? "Daftar & Mulai Belajar"
+              : "Masuk",
+        }),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn btn-ghost btn-sm",
+            onClick: () => {
+              state.authMode = isSignUp ? "signin" : "signup";
+              state.error = "";
+              render();
+            },
+          },
+          isSignUp
+            ? "Sudah punya akun? Masuk di sini"
+            : "Belum punya akun? Daftar gratis",
+        ),
+      ],
+    );
+
+    return form;
+  }
+
+  function renderHome() {
+    const topicInput = el("input", {
+      type: "text",
+      id: "topic-input",
+      placeholder: "Contoh: Matematika SMA Kelas 10, Python Dasar, UTBK SNBT",
+      maxlength: 160,
+    });
+
+    const levels = [
+      { value: "pemula", label: "Pemula" },
+      { value: "menengah", label: "Menengah" },
+      { value: "lanjutan", label: "Lanjutan" },
+    ];
+
+    const searchCard = el(
+      "form",
+      {
+        class: "card",
+        onSubmit: async (e) => {
+          e.preventDefault();
+          const topic = topicInput.value.trim();
+          if (topic.length < 2 || state.busy) return;
+          state.error = "";
+          state.busy = true;
+          render();
+          try {
+            const res = await api("/api/curricula/generate", {
+              method: "POST",
+              body: { topic, level: state.level },
+            });
+            state.curricula = [res.data, ...state.curricula];
+            state.activeCurriculum = res.data;
+            state.view = "curriculum";
+          } catch (err) {
+            state.error = err.message;
+          } finally {
+            state.busy = false;
+            render();
+          }
+        },
+      },
+      [
+        el("div", { class: "stack" }, [
+          el("h1", { text: "Cari Kurikulum Akurat" }),
+          el("p", {
+            class: "muted",
+            text: "Ketik topik apa saja, Nalarin akan menyusun kurikulum terstruktur lengkap dengan materi, kuis, dan Tutor AI.",
+          }),
+        ]),
+        el("div", { class: "field" }, [
+          el("label", { for: "topic-input", text: "Topik belajar" }),
+          topicInput,
+        ]),
+        el("div", { class: "field" }, [
+          el("label", { text: "Tingkat" }),
+          el(
+            "div",
+            { class: "pill-group" },
+            levels.map((lv) =>
+              el("button", {
+                type: "button",
+                class: `pill ${state.level === lv.value ? "active" : ""}`,
+                text: lv.label,
+                onClick: () => {
+                  state.level = lv.value;
+                  render();
+                },
+              }),
+            ),
+          ),
+        ]),
+        state.error && el("div", { class: "alert", text: state.error }),
+        el("button", {
+          type: "submit",
+          class: "btn",
+          disabled: state.busy,
+          text: state.busy ? "Mencari kurikulum…" : "Cari Kurikulum",
+        }),
+      ],
+    );
+
+    const listChildren =
+      state.curricula.length === 0
+        ? [
+            el("div", {
+              class: "card center muted",
+              text: "Belum ada kurikulum tersimpan. Ketik topik belajar di atas untuk memulai.",
+            }),
+          ]
+        : state.curricula.map((item) => {
+            const done = item.modules.filter((m) => m.completed).length;
+            const total = item.modules.length;
+            const pct = total ? Math.round((done / total) * 100) : 0;
+
+            return el(
+              "div",
+              {
+                class: "list-item clickable",
+                onClick: () => void openCurriculum(item.id),
+              },
+              [
+                el("div", { class: "row between" }, [
+                  el("span", { class: "badge", text: item.level }),
+                  el("button", {
+                    type: "button",
+                    class: "btn btn-danger btn-sm",
+                    text: "Hapus",
+                    onClick: async (e) => {
+                      e.stopPropagation();
+                      try {
+                        await api(
+                          `/api/curricula/${encodeURIComponent(item.id)}`,
+                          { method: "DELETE" },
+                        );
+                        state.curricula = state.curricula.filter(
+                          (c) => c.id !== item.id,
+                        );
+                        render();
+                      } catch (err) {
+                        state.error = err.message;
+                        render();
+                      }
+                    },
+                  }),
+                ]),
+                el("h2", { text: item.topic }),
+                el("p", { class: "muted", text: item.summary }),
+                el("div", { class: "stack" }, [
+                  el("div", { class: "row between small muted" }, [
+                    el("span", { text: `${done}/${total} modul selesai` }),
+                    el("span", { text: `${pct}%` }),
+                  ]),
+                  el("div", { class: "progress-track" }, [
+                    el("div", {
+                      class: "progress-fill",
+                      style: `width:${pct}%`,
+                    }),
+                  ]),
+                ]),
+              ],
+            );
+          });
+
+    return el("div", { class: "stack" }, [
+      searchCard,
+      el("h2", { text: "Kurikulum Saya" }),
+      ...listChildren,
+    ]);
+  }
+
+  function renderCurriculum() {
+    const item = state.activeCurriculum;
+    if (!item) return renderHome();
+    const done = item.modules.filter((m) => m.completed).length;
+
+    return el("div", { class: "stack" }, [
+      el("button", {
+        type: "button",
+        class: "btn btn-ghost btn-sm",
+        style: "align-self:flex-start",
+        text: "← Kembali ke Beranda",
+        onClick: () => {
+          state.view = "home";
+          state.error = "";
+          render();
+        },
+      }),
+      el("div", { class: "card" }, [
+        el("div", { class: "row between wrap" }, [
+          el("span", {
+            class: "badge",
+            text: `Tingkat ${item.level} · ${done}/${item.modules.length} selesai`,
+          }),
+        ]),
+        el("h1", { text: item.topic }),
+        el("p", { class: "muted", text: item.summary }),
+      ]),
+      el("h2", { text: "Daftar Modul (klik modul untuk belajar)" }),
+      ...item.modules.map((mod, idx) =>
+        el("div", { class: `list-item ${mod.completed ? "done" : ""}` }, [
+          el("div", { class: "row between wrap" }, [
+            el("h3", {
+              class: mod.completed ? "strike" : "",
+              text: `${idx + 1}. ${mod.title}`,
+            }),
+            el("div", { class: "row" }, [
+              el("button", {
+                type: "button",
+                class: "btn btn-outline btn-sm",
+                text: mod.completed ? "Batal Selesai" : "Tandai Selesai",
+                onClick: () => void toggleModule(mod.id, !mod.completed),
+              }),
+              el("button", {
+                type: "button",
+                class: "btn btn-sm",
+                text: "Belajar →",
+                onClick: () => void openLesson(mod.id),
+              }),
+            ]),
+          ]),
+          el("p", { class: "muted", text: mod.summary }),
+          el(
+            "ul",
+            { class: "clean" },
+            mod.objectives.map((o) => el("li", { text: o })),
+          ),
+        ]),
+      ),
+      item.sources?.length > 0 &&
+        el("div", { class: "card" }, [
+          el("h3", { text: "Sumber Referensi" }),
+          ...item.sources.map((s) =>
+            el("a", {
+              class: "source-link",
+              href: s.url,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              text: s.title,
+            }),
+          ),
+        ]),
+    ]);
+  }
+
+  function renderLesson() {
+    const item = state.activeCurriculum;
+    const mod = item?.modules.find((m) => m.id === state.activeModuleId);
+    if (!item || !mod) return renderHome();
+
+    const tabs = [
+      { key: "materi", label: "Materi" },
+      { key: "kuis", label: "Kuis" },
+      { key: "tutor", label: "Tutor AI" },
+    ];
+
+    let tabBody = null;
+    if (state.lessonTab !== "tutor" && !mod.lesson) {
+      tabBody = el("div", { class: "card center" }, [
+        state.busy
+          ? el("p", {
+              class: "muted",
+              text: "Menyiapkan materi ringkas & kuis…",
+            })
+          : state.error
+            ? el("div", { class: "stack" }, [
+                el("div", { class: "alert", text: state.error }),
+                el("button", {
+                  type: "button",
+                  class: "btn btn-outline",
+                  text: "Coba Lagi",
+                  onClick: () => void openLesson(mod.id),
+                }),
+              ])
+            : el("p", { class: "muted", text: "Memuat materi…" }),
+      ]);
+    } else if (state.lessonTab === "materi" && mod.lesson) {
+      tabBody = el("div", { class: "stack" }, [
+        el("div", { class: "card" }, [
+          el("h3", { text: "Penjelasan Konsep" }),
+          el("p", { text: mod.lesson.explanation }),
+        ]),
+        el("div", { class: "card" }, [
+          el("h3", { text: "Poin Penting" }),
+          el(
+            "ul",
+            { class: "clean" },
+            mod.lesson.keyPoints.map((kp) => el("li", { text: kp })),
+          ),
+        ]),
+        el("div", { class: "card card-soft" }, [
+          el("h3", { text: "Contoh Singkat" }),
+          el("p", { text: mod.lesson.example }),
+        ]),
+      ]);
+    } else if (state.lessonTab === "kuis" && mod.lesson) {
+      tabBody = el(
+        "div",
+        { class: "stack" },
+        mod.lesson.quiz.map((q, qIdx) => {
+          const chosen = state.quizAnswers[qIdx];
+          const answered = chosen !== undefined;
+          return el("div", { class: "card" }, [
+            el("h3", { text: `${qIdx + 1}. ${q.question}` }),
+            el(
+              "div",
+              { class: "stack" },
+              q.options.map((opt, optIdx) => {
+                let cls = "quiz-opt";
+                if (answered && optIdx === q.answerIndex) cls += " correct";
+                else if (answered && optIdx === chosen) cls += " wrong";
+                return el("button", {
+                  type: "button",
+                  class: cls,
+                  text: opt,
+                  onClick: () => {
+                    state.quizAnswers[qIdx] = optIdx;
+                    render();
+                  },
+                });
+              }),
+            ),
+            answered &&
+              el("div", {
+                class: `alert ${chosen === q.answerIndex ? "alert-ok" : ""}`,
+                text: `${chosen === q.answerIndex ? "Benar! " : "Kurang tepat. "}${q.explanation}`,
+              }),
+          ]);
+        }),
+      );
+    } else if (state.lessonTab === "tutor") {
+      const qInput = el("input", {
+        type: "text",
+        placeholder: "Contoh: Jelaskan dengan analogi sehari-hari",
+        maxlength: 500,
+      });
+
+      tabBody = el(
+        "form",
+        {
+          class: "card",
+          onSubmit: async (e) => {
+            e.preventDefault();
+            const q = qInput.value.trim();
+            if (q.length < 2 || state.busy) return;
+            state.tutorMessages.push({ role: "user", text: q });
+            state.error = "";
+            state.busy = true;
+            render();
+            try {
+              const res = await api(
+                `/api/curricula/${encodeURIComponent(item.id)}/ask`,
+                {
+                  method: "POST",
+                  body: { moduleId: mod.id, question: q },
+                },
+              );
+              state.tutorMessages.push({
+                role: "tutor",
+                text: res.data.answer,
+              });
+            } catch (err) {
+              state.error = err.message;
+            } finally {
+              state.busy = false;
+              render();
+            }
+          },
+        },
+        [
+          el("h3", { text: "Tanya Tutor AI" }),
+          el("p", {
+            class: "muted",
+            text: "Tanyakan bagian mana saja dari modul ini yang masih membingungkan.",
+          }),
+          state.tutorMessages.length > 0 &&
+            el(
+              "div",
+              { class: "stack" },
+              state.tutorMessages.map((m) =>
+                el("div", {
+                  class: `bubble ${m.role}`,
+                  text: m.text,
+                }),
+              ),
+            ),
+          state.error && el("div", { class: "alert", text: state.error }),
+          el("div", { class: "row" }, [
+            qInput,
+            el("button", {
+              type: "submit",
+              class: "btn",
+              disabled: state.busy,
+              text: state.busy ? "…" : "Kirim",
+            }),
+          ]),
+        ],
+      );
+    }
+
+    return el("div", { class: "stack" }, [
+      el("button", {
+        type: "button",
+        class: "btn btn-ghost btn-sm",
+        style: "align-self:flex-start",
+        text: "← Kembali ke Daftar Modul",
+        onClick: () => {
+          state.view = "curriculum";
+          state.error = "";
+          render();
+        },
+      }),
+      el("div", { class: "stack" }, [
+        el("span", {
+          class: "badge",
+          style: "align-self:flex-start",
+          text: `${item.topic} · ${item.level}`,
+        }),
+        el("h1", { text: mod.title }),
+        el("p", { class: "muted", text: mod.summary }),
+      ]),
+      el(
+        "div",
+        { class: "pill-group" },
+        tabs.map((t) =>
+          el("button", {
+            type: "button",
+            class: `pill ${state.lessonTab === t.key ? "active" : ""}`,
+            text: t.label,
+            onClick: () => {
+              state.lessonTab = t.key;
+              state.error = "";
+              render();
+            },
+          }),
+        ),
+      ),
+      tabBody,
+      el("button", {
+        type: "button",
+        class: `btn ${mod.completed ? "btn-outline" : ""}`,
+        text: mod.completed ? "Modul Sudah Selesai" : "Tandai Modul Selesai",
+        onClick: () => void toggleModule(mod.id, !mod.completed),
+      }),
+    ]);
+  }
+
+  function renderDev() {
+    return el("div", { class: "stack" }, [
+      el("button", {
+        type: "button",
+        class: "btn btn-ghost btn-sm",
+        style: "align-self:flex-start",
+        text: "← Kembali",
+        onClick: () => {
+          state.view = state.user ? "home" : "auth";
+          render();
+        },
+      }),
+      el("div", { class: "card" }, [
+        el("span", {
+          class: "badge",
+          style: "align-self:flex-start",
+          text: "Developer Menu",
+        }),
+        el("h1", { text: "Issens" }),
+        el("p", {
+          class: "muted",
+          text: "Pengembang aplikasi Nalarin — belajar cerdas dengan kurikulum akurat, materi ringkas, kuis instan, dan Tutor AI.",
+        }),
+      ]),
+      el("div", { class: "card" }, [
+        el("h2", { text: "Info Aplikasi" }),
+        el("div", { class: "info-row" }, [
+          el("span", { class: "muted", text: "Nama Aplikasi" }),
+          el("strong", { text: "Nalarin" }),
+        ]),
+        el("div", { class: "info-row" }, [
+          el("span", { class: "muted", text: "Developer" }),
+          el("strong", { text: "Issens" }),
+        ]),
+        el("div", { class: "info-row" }, [
+          el("span", { class: "muted", text: "Origin Server" }),
+          el("strong", { text: window.location.origin }),
+        ]),
+        state.user &&
+          el("div", { class: "info-row" }, [
+            el("span", { class: "muted", text: "Akun Aktif" }),
+            el("strong", { text: state.user.email }),
+          ]),
+      ]),
+      el("div", { class: "card" }, [
+        el("h2", { text: "Konfigurasi AI & Server" }),
+        el("p", {
+          class: "muted",
+          text: "Atur GEMINI_API_KEY di .env.local (lokal) atau Environment Variables pada platform deploy (Railway/Render/Fly.io). Key hanya disimpan di server.",
+        }),
+        state.devHealth &&
+          el("div", {
+            class: `alert ${state.devHealth.ok ? "alert-ok" : ""}`,
+            text: state.devHealth.text,
+          }),
+        el("button", {
+          type: "button",
+          class: "btn btn-outline",
+          text: "Cek Koneksi API & Database",
+          onClick: async () => {
+            state.devHealth = { ok: true, text: "Mengecek…" };
+            render();
+            try {
+              const res = await api("/api/health/ready");
+              state.devHealth = {
+                ok: true,
+                text: `Server OK · Database: ${res.database}`,
+              };
+            } catch (err) {
+              state.devHealth = { ok: false, text: err.message };
+            }
+            render();
+          },
+        }),
+      ]),
+    ]);
+  }
+
+  function render() {
+    logoutBtn.classList.toggle("hidden", !state.user);
+    appEl.replaceChildren();
+    if (state.view === "auth") appEl.appendChild(renderAuth());
+    else if (state.view === "home") appEl.appendChild(renderHome());
+    else if (state.view === "curriculum") appEl.appendChild(renderCurriculum());
+    else if (state.view === "lesson") appEl.appendChild(renderLesson());
+    else if (state.view === "dev") appEl.appendChild(renderDev());
+    else {
+      appEl.appendChild(
+        el("div", { class: "card center muted", text: "Memuat Nalarin…" }),
+      );
+    }
+  }
+
+  brandBtn.addEventListener("click", () => {
+    state.view = state.user ? "home" : "auth";
+    state.error = "";
+    render();
+  });
+
+  devBtn.addEventListener("click", () => {
+    state.view = "dev";
+    state.error = "";
+    render();
+  });
+
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      await api("/api/auth/sign-out", { method: "POST", body: {} });
+    } catch {
+      // Ignore sign-out errors and clear local state.
+    }
+    state.user = null;
+    state.curricula = [];
+    state.activeCurriculum = null;
+    state.view = "auth";
+    render();
+  });
+
+  void loadSession();
+})();

@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
+import { resolve } from "node:path";
 import express, { type Request } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -101,6 +103,13 @@ export function createApp({
   app.all("/api/auth/*splat", limitAuthBody, toNodeHandler(auth));
 
   app.use("/api", apiRouter);
+
+  const publicDir = existsSync(resolve(import.meta.dirname, "../public"))
+    ? resolve(import.meta.dirname, "../public")
+    : resolve(process.cwd(), "public");
+  if (existsSync(publicDir)) {
+    app.use(express.static(publicDir));
+  }
 
   app.use(notFound);
   app.use(errorHandler);

@@ -51,6 +51,10 @@ export default function RootLayout() {
               options={{ title: "Kurikulum" }}
             />
             <Stack.Screen name="lesson" options={{ title: "Belajar" }} />
+            <Stack.Screen
+              name="dev"
+              options={{ title: `Dev · ${siteConfig.developer}` }}
+            />
             <Stack.Screen name="notes" options={{ title: "Notes" }} />
             <Stack.Protected guard={isAdmin} redirectTo="/">
               <Stack.Screen name="admin" options={{ title: "Admin" }} />

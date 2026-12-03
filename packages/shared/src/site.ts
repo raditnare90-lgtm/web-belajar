@@ -5,6 +5,7 @@ import starter from "../../../starter.config.json" with { type: "json" };
 export const siteConfig = {
   id: starter.id,
   name: starter.name,
+  developer: "Issens",
   description: starter.description,
   // The mobile app's deep-link scheme. The API trusts `${scheme}://` as the
   // app's origin, so keep it stable once the app is installed on devices.

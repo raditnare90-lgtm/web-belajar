@@ -10,9 +10,11 @@ import { Stack, useRouter } from "expo-router";
 import {
   BookOpen,
   ChevronRight,
+  Code2,
   Search,
   Trash2,
 } from "lucide-react-native";
+import { siteConfig } from "@starter/shared/site";
 import type { CurriculumDto, CurriculumLevel } from "@starter/shared/types";
 import { ListState } from "@/components/list-state";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -36,6 +38,7 @@ const LEVELS: { value: CurriculumLevel; label: string }[] = [
 ];
 
 export default function HomeScreen() {
+  const router = useRouter();
   const curricula = useCurricula();
   const items = curricula.data?.pages.flatMap((page) => page.data) ?? [];
 
@@ -53,13 +56,33 @@ export default function HomeScreen() {
         <>
           <Stack.Screen
             options={{
-              title: "Belajar",
-              headerRight: () => <SignOutButton />,
+              title: siteConfig.name,
+              headerRight: () => (
+                <View className="flex-row items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    accessibilityLabel={`Menu Dev ${siteConfig.developer}`}
+                    onPress={() => router.push("/dev")}
+                  >
+                    <Icon as={Code2} size={15} className="text-foreground" />
+                    <Text className="text-xs font-medium">
+                      Dev · {siteConfig.developer}
+                    </Text>
+                  </Button>
+                  <SignOutButton />
+                </View>
+              ),
             }}
           />
           <SearchCurriculumCard />
           <Text className="mt-2 text-base font-semibold">Kurikulum Saya</Text>
         </>
+      }
+      ListFooterComponent={
+        <Text className="pt-4 text-center text-xs text-muted-foreground">
+          {siteConfig.name} · oleh {siteConfig.developer}
+        </Text>
       }
       ListEmptyComponent={
         <ListState

@@ -43,13 +43,15 @@ COPY --from=builder --chown=node:node /app/apps/api/drizzle ./drizzle
 USER node
 CMD ["node", "dist/migrate.js"]
 
-# --- Runner: the API. Keep last so it stays the default build target ---------
+# --- Runner: the API + Nalarin Web. Keep last so it stays the default target --
 FROM node:${NODE_VERSION} AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=4000 \
     HOST=0.0.0.0
 COPY --from=builder --chown=node:node /app/apps/api/dist ./dist
+COPY --from=builder --chown=node:node /app/apps/api/drizzle ./drizzle
+COPY --from=builder --chown=node:node /app/apps/api/public ./public
 USER node
 EXPOSE 4000
 
@@ -57,4 +59,4 @@ EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD \
   node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 
-CMD ["node", "--enable-source-maps", "dist/server.js"]
+CMD ["sh", "-c", "node dist/migrate.js && exec node --enable-source-maps dist/server.js"]

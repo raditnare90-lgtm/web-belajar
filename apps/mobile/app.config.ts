@@ -8,7 +8,7 @@ import starter from "../../starter.config.json";
 
 // Store identifiers. Change the prefix to a reverse domain you own before the
 // first store build; the scheme keeps each derivative's identifier unique.
-const appId = `com.ngodingpakeai.${starter.scheme}`;
+const appId = "com.issens.nalarin";
 
 // The API's development port, from BETTER_AUTH_URL in the shell or the
 // repository root's .env.local / .env (the same precedence as the API). Only

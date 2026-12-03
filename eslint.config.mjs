@@ -25,6 +25,12 @@ export default defineConfig([
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
+    files: ["apps/api/public/**/*.js"],
+    languageOptions: {
+      globals: { ...globals.browser },
+    },
+  },
+  {
     files: ["apps/mobile/**/*.{ts,tsx}"],
     ...reactHooks.configs.flat.recommended,
     languageOptions: {
