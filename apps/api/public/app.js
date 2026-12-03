@@ -20,6 +20,111 @@
     devHealth: null,
   };
 
+  const MATH_SYMBOLS = [
+    "²",
+    "³",
+    "√",
+    "π",
+    "×",
+    "÷",
+    "±",
+    "≤",
+    "≥",
+    "≠",
+    "≈",
+    "°",
+    "θ",
+    "α",
+    "β",
+    "Δ",
+    "∑",
+    "∫",
+    "∞",
+    "→",
+  ];
+
+  const SUP_MAP = {
+    "0": "⁰",
+    "1": "¹",
+    "2": "²",
+    "3": "³",
+    "4": "⁴",
+    "5": "⁵",
+    "6": "⁶",
+    "7": "⁷",
+    "8": "⁸",
+    "9": "⁹",
+    "+": "⁺",
+    "-": "⁻",
+    n: "ⁿ",
+    i: "ⁱ",
+  };
+  const SUB_MAP = {
+    "0": "₀",
+    "1": "₁",
+    "2": "₂",
+    "3": "₃",
+    "4": "₄",
+    "5": "₅",
+    "6": "₆",
+    "7": "₇",
+    "8": "₈",
+    "9": "₉",
+    "+": "₊",
+    "-": "₋",
+  };
+
+  function toSup(str) {
+    return [...str].map((ch) => SUP_MAP[ch] ?? ch).join("");
+  }
+
+  function toSub(str) {
+    return [...str].map((ch) => SUB_MAP[ch] ?? ch).join("");
+  }
+
+  // Converts common LaTeX math expressions into clean Unicode symbols safely.
+  function formatMath(input) {
+    if (!input) return "";
+    let s = String(input);
+    // Strip $...$ and $$...$$ delimiters while preserving inner formula.
+    s = s.replace(/\$\$([\s\S]*?)\$\$/g, "$1").replace(/\$([^$\n]+?)\$/g, "$1");
+    // Common LaTeX commands -> clean mathematical Unicode.
+    const reps = [
+      [/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)"],
+      [/\\sqrt\{([^{}]+)\}/g, "√($1)"],
+      [/\\times/g, "×"],
+      [/\\cdot/g, "·"],
+      [/\\div/g, "÷"],
+      [/\\pm/g, "±"],
+      [/\\leq|\\le\b/g, "≤"],
+      [/\\geq|\\ge\b/g, "≥"],
+      [/\\neq|\\ne\b/g, "≠"],
+      [/\\approx/g, "≈"],
+      [/\\infty/g, "∞"],
+      [/\\pi\b/g, "π"],
+      [/\\theta\b/g, "θ"],
+      [/\\alpha\b/g, "α"],
+      [/\\beta\b/g, "β"],
+      [/\\gamma\b/g, "γ"],
+      [/\\Delta\b/g, "Δ"],
+      [/\\delta\b/g, "δ"],
+      [/\\sum\b/g, "∑"],
+      [/\\int\b/g, "∫"],
+      [/\\rightarrow|\\to\b/g, "→"],
+      [/\\leftrightarrow/g, "↔"],
+      [/\\degree|\\circ\b/g, "°"],
+      [/\\left|\\right/g, ""],
+    ];
+    for (const [pattern, replacement] of reps) {
+      s = s.replace(pattern, replacement);
+    }
+    s = s.replace(/\^\{([^{}]+)\}/g, (_m, g) => toSup(g));
+    s = s.replace(/\^([0-9ni+-])/g, (_m, g) => toSup(g));
+    s = s.replace(/_\{([^{}]+)\}/g, (_m, g) => toSub(g));
+    s = s.replace(/_([0-9+-])/g, (_m, g) => toSub(g));
+    return s;
+  }
+
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -556,19 +661,27 @@
       tabBody = el("div", { class: "stack" }, [
         el("div", { class: "card" }, [
           el("h3", { text: "Penjelasan Konsep" }),
-          el("p", { text: mod.lesson.explanation }),
+          el("p", {
+            class: "math-text",
+            text: formatMath(mod.lesson.explanation),
+          }),
         ]),
         el("div", { class: "card" }, [
           el("h3", { text: "Poin Penting" }),
           el(
             "ul",
             { class: "clean" },
-            mod.lesson.keyPoints.map((kp) => el("li", { text: kp })),
+            mod.lesson.keyPoints.map((kp) =>
+              el("li", { text: formatMath(kp) }),
+            ),
           ),
         ]),
         el("div", { class: "card card-soft" }, [
           el("h3", { text: "Contoh Singkat" }),
-          el("p", { text: mod.lesson.example }),
+          el("p", {
+            class: "math-text",
+            text: formatMath(mod.lesson.example),
+          }),
         ]),
       ]);
     } else if (state.lessonTab === "kuis" && mod.lesson) {
@@ -579,7 +692,10 @@
           const chosen = state.quizAnswers[qIdx];
           const answered = chosen !== undefined;
           return el("div", { class: "card" }, [
-            el("h3", { text: `${qIdx + 1}. ${q.question}` }),
+            el("h3", {
+              class: "math-text",
+              text: `${qIdx + 1}. ${formatMath(q.question)}`,
+            }),
             el(
               "div",
               { class: "stack" },
@@ -590,7 +706,7 @@
                 return el("button", {
                   type: "button",
                   class: cls,
-                  text: opt,
+                  text: formatMath(opt),
                   onClick: () => {
                     state.quizAnswers[qIdx] = optIdx;
                     render();
@@ -600,8 +716,8 @@
             ),
             answered &&
               el("div", {
-                class: `alert ${chosen === q.answerIndex ? "alert-ok" : ""}`,
-                text: `${chosen === q.answerIndex ? "Benar! " : "Kurang tepat. "}${q.explanation}`,
+                class: `alert math-text ${chosen === q.answerIndex ? "alert-ok" : ""}`,
+                text: `${chosen === q.answerIndex ? "Benar! " : "Kurang tepat. "}${formatMath(q.explanation)}`,
               }),
           ]);
         }),
@@ -609,9 +725,29 @@
     } else if (state.lessonTab === "tutor") {
       const qInput = el("input", {
         type: "text",
-        placeholder: "Contoh: Jelaskan dengan analogi sehari-hari",
+        placeholder: "Contoh: Selesaikan x² - 5x + 6 = 0 atau hitung √144",
         maxlength: 500,
       });
+
+      const symbolBar = el(
+        "div",
+        { class: "symbol-bar", "aria-label": "Simbol Matematika" },
+        MATH_SYMBOLS.map((sym) =>
+          el("button", {
+            type: "button",
+            class: "sym-btn",
+            text: sym,
+            onClick: () => {
+              const start = qInput.selectionStart ?? qInput.value.length;
+              const end = qInput.selectionEnd ?? qInput.value.length;
+              qInput.value =
+                qInput.value.slice(0, start) + sym + qInput.value.slice(end);
+              qInput.focus();
+              qInput.setSelectionRange(start + sym.length, start + sym.length);
+            },
+          }),
+        ),
+      );
 
       tabBody = el(
         "form",
@@ -635,7 +771,7 @@
               );
               state.tutorMessages.push({
                 role: "tutor",
-                text: res.data.answer,
+                text: formatMath(res.data.answer),
               });
             } catch (err) {
               state.error = err.message;
@@ -649,7 +785,7 @@
           el("h3", { text: "Tanya Tutor AI" }),
           el("p", {
             class: "muted",
-            text: "Tanyakan bagian mana saja dari modul ini yang masih membingungkan.",
+            text: "Tanyakan bagian mana saja atau masukkan soal matematika memakai tombol simbol di bawah.",
           }),
           state.tutorMessages.length > 0 &&
             el(
@@ -657,12 +793,13 @@
               { class: "stack" },
               state.tutorMessages.map((m) =>
                 el("div", {
-                  class: `bubble ${m.role}`,
+                  class: `bubble math-text ${m.role}`,
                   text: m.text,
                 }),
               ),
             ),
           state.error && el("div", { class: "alert", text: state.error }),
+          symbolBar,
           el("div", { class: "row" }, [
             qInput,
             el("button", {

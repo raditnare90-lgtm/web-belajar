@@ -253,6 +253,7 @@ async function callGeminiLesson(input: {
     `Topik kurikulum: "${input.topic}" (${LEVEL_LABELS[input.level]}).`,
     `Modul: "${input.moduleTitle}".`,
     `Kompetensi: ${input.objectives.join("; ")}.`,
+    "Jika materi berkaitan dengan matematika, fisika, atau kimia, tuliskan rumus dengan rapi menggunakan simbol matematika standar (×, ÷, ±, √, ², ³, π, θ, ≤, ≥, ≠, °, ∑, ∫, →) atau notasi LaTeX singkat ($...$).",
     "Jawab HANYA dalam format JSON valid tanpa teks tambahan, dengan struktur persis:",
     '{"explanation":"penjelasan konsep 2-3 paragraf singkat yang mudah dipahami","keyPoints":["Poin penting 1","Poin penting 2","Poin penting 3"],"example":"1 contoh nyata atau langkah pengerjaan sederhana","quiz":[{"question":"Pertanyaan latihan","options":["Pilihan A","Pilihan B","Pilihan C","Pilihan D"],"answerIndex":0,"explanation":"Pembahasan singkat kenapa jawaban itu benar"}]}',
     "Buat 3 soal kuis pilihan ganda dengan 4 pilihan masing-masing.",
@@ -280,6 +281,7 @@ async function callGeminiTutor(input: {
 }): Promise<string> {
   const prompt = [
     "Anda adalah AI Tutor ramah seperti pelajarin.ai. Jawab dalam Bahasa Indonesia yang sederhana, runtut langkah demi langkah, dan bantu siswa memahami konsepnya (maksimal 2-3 paragraf singkat).",
+    "Untuk soal matematika/sains, gunakan simbol matematika yang rapi (×, ÷, ±, √, ², ³, π, θ, ≤, ≥, ≠, °, ∑, ∫, →) atau notasi LaTeX singkat ($...$).",
     `Topik: "${input.topic}" (${LEVEL_LABELS[input.level]}).`,
     `Modul: "${input.moduleTitle}" — ${input.moduleSummary}.`,
     `Pertanyaan siswa: "${input.question}"`,

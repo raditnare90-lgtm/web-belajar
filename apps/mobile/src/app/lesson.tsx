@@ -32,6 +32,28 @@ type TabKey = "materi" | "kuis" | "tutor";
 
 type TutorMessage = { role: "user" | "tutor"; text: string };
 
+const MATH_SYMBOLS = [
+  "²",
+  "³",
+  "√",
+  "π",
+  "×",
+  "÷",
+  "±",
+  "≤",
+  "≥",
+  "≠",
+  "≈",
+  "°",
+  "θ",
+  "α",
+  "β",
+  "∑",
+  "∫",
+  "∞",
+  "→",
+];
+
 export default function LessonScreen() {
   const params = useLocalSearchParams<{
     curriculumId: string;
@@ -326,6 +348,21 @@ export default function LessonScreen() {
 
             <View className="gap-2">
               <Label nativeID="tutor-question-label">Pertanyaan Anda</Label>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerClassName="gap-1.5 py-1"
+              >
+                {MATH_SYMBOLS.map((sym) => (
+                  <Pressable
+                    key={sym}
+                    onPress={() => setQuestion((prev) => prev + sym)}
+                    className="min-w-8 items-center justify-center rounded-md border border-border bg-background px-2 py-1 active:opacity-70"
+                  >
+                    <Text className="text-sm font-semibold">{sym}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
               <View className="flex-row gap-2">
                 <Input
                   aria-labelledby="tutor-question-label"
