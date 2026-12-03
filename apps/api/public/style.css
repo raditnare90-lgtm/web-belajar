@@ -229,8 +229,122 @@ body::after {
 
 .auth-wrap {
   width: 100%;
-  max-width: 440px;
-  margin: 24px auto;
+  max-width: 820px;
+  margin: 18px auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.auth-showcase {
+  border-radius: var(--radius);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  background: linear-gradient(
+    145deg,
+    rgba(0, 122, 255, 0.86) 0%,
+    rgba(88, 86, 214, 0.86) 100%
+  );
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 20px 48px rgba(0, 122, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  color: #fff;
+  animation: glassEnter 0.42s var(--silk) both;
+}
+
+.auth-showcase-sub {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* --- 3D Flip Flashcard (Pelajarin.ai style in Liquid Glass) --- */
+.flip-scene {
+  perspective: 1100px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.flip-card {
+  position: relative;
+  width: 100%;
+  min-height: 200px;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.22, 1.18, 0.36, 1);
+  will-change: transform;
+}
+
+.flip-card.flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 20px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(241, 247, 255, 0.84) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  color: var(--text);
+}
+
+.flip-face.back {
+  transform: rotateY(180deg);
+  align-items: flex-start;
+  text-align: left;
+  background: linear-gradient(
+    145deg,
+    rgba(240, 253, 244, 0.94) 0%,
+    rgba(239, 246, 255, 0.88) 100%
+  );
+  border-color: rgba(52, 199, 89, 0.45);
+}
+
+.flip-face.back.center-back {
+  align-items: center;
+  text-align: center;
+}
+
+.flip-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.flip-card.lesson-flip {
+  min-height: 230px;
+}
+
+@media (max-width: 720px) {
+  .auth-wrap {
+    grid-template-columns: 1fr;
+    max-width: 440px;
+  }
+  .auth-showcase {
+    padding: 22px;
+  }
 }
 
 .hero-header {

@@ -44,6 +44,8 @@
     lessonStep: 0,
     stepDir: "next",
     joyPulse: false,
+    flippedCards: {},
+    authDemoFlipped: false,
     hearts: 3,
     lessonXp: 0,
     quizSelected: {},
@@ -336,6 +338,7 @@
     state.lessonStep = 0;
     state.stepDir = "next";
     state.joyPulse = false;
+    state.flippedCards = {};
     state.hearts = 3;
     state.lessonXp = 0;
     state.quizSelected = {};
@@ -528,7 +531,58 @@
       ],
     );
 
-    return el("div", { class: "auth-wrap" }, [form]);
+    const demoInner = el(
+      "div",
+      { class: `flip-card ${state.authDemoFlipped ? "flipped" : ""}` },
+      [
+        el("div", { class: "flip-face front" }, [
+          el("span", { class: "badge", text: "Kartu Kilas" }),
+          el("h2", { text: "Rumus luas lingkaran?" }),
+          el("span", {
+            class: "flip-hint",
+            text: "Ketuk kartu untuk lihat jawaban ↻",
+          }),
+        ]),
+        el("div", { class: "flip-face back center-back" }, [
+          el("span", { class: "badge", text: "Jawaban" }),
+          el("h1", { text: "L = π · r²" }),
+          el("span", {
+            class: "flip-hint",
+            text: "Ketuk lagi untuk membalik ↻",
+          }),
+        ]),
+      ],
+    );
+
+    const demoCard = el(
+      "div",
+      {
+        class: "flip-scene",
+        onClick: () => {
+          vibrate(10);
+          state.authDemoFlipped = !state.authDemoFlipped;
+          demoInner.classList.toggle("flipped", state.authDemoFlipped);
+        },
+      },
+      [demoInner],
+    );
+
+    const showcase = el("div", { class: "auth-showcase" }, [
+      el("div", { class: "stack", style: "gap:6px" }, [
+        el("strong", { style: "font-size:20px", text: "Nalarin" }),
+        el("p", {
+          class: "auth-showcase-sub",
+          text: "Belajar bertahap pakai Kartu Kilas 3D & kuis interaktif dari kurikulum akurat.",
+        }),
+      ]),
+      demoCard,
+      el("span", {
+        class: "auth-showcase-sub",
+        text: "Dikembangkan oleh Issens · Powered by Gemini AI",
+      }),
+    ]);
+
+    return el("div", { class: "auth-wrap" }, [showcase, form]);
   }
 
   function renderHome() {
@@ -868,9 +922,11 @@
 
     if (lesson.keyPoints?.length) {
       steps.push({
-        kind: "points",
-        badge: "Poin Penting",
-        title: "Hal yang Perlu Diingat",
+        kind: "flashcard",
+        cardKey: "points",
+        badge: "Kartu Kilas · Poin Inti",
+        prompt: "Apa poin-poin terpenting dari konsep yang baru kamu baca?",
+        answerTitle: "Poin Penting",
         points: lesson.keyPoints,
       });
     }
@@ -885,11 +941,14 @@
     }
 
     steps.push({
-      kind: "example",
-      badge: "Pendalaman & Contoh",
-      title: "Lihat Contoh Penerapannya",
-      extra: restParas,
-      example: lesson.example,
+      kind: "flashcard",
+      cardKey: "example",
+      badge: "Kartu Kilas · Contoh",
+      prompt: restParas
+        ? formatMath(restParas)
+        : "Bayangkan contoh nyata penerapannya, lalu balik kartu untuk melihat pembahasannya.",
+      answerTitle: "Contoh Penerapan",
+      answerBody: lesson.example,
     });
 
     for (let i = 1; i < quiz.length; i += 1) {
@@ -994,40 +1053,64 @@
             text: formatMath(current.body),
           }),
         ];
-      } else if (current.kind === "points") {
+      } else if (current.kind === "flashcard") {
+        const isFlipped = Boolean(state.flippedCards[current.cardKey]);
+        const flipInner = el(
+          "div",
+          { class: `flip-card lesson-flip ${isFlipped ? "flipped" : ""}` },
+          [
+            el("div", { class: "flip-face front" }, [
+              el("span", { class: "badge", text: "Pertanyaan / Ingat Kembali" }),
+              el("h2", {
+                class: "math-text",
+                text: formatMath(current.prompt),
+              }),
+              el("span", {
+                class: "flip-hint",
+                text: "Ketuk kartu untuk membalik ↻",
+              }),
+            ]),
+            el("div", { class: "flip-face back" }, [
+              el("span", { class: "badge", text: current.answerTitle }),
+              current.points
+                ? el(
+                    "ul",
+                    { class: "clean" },
+                    current.points.map((pt) =>
+                      el("li", { text: formatMath(pt) }),
+                    ),
+                  )
+                : el("p", {
+                    class: "math-text",
+                    text: formatMath(current.answerBody),
+                  }),
+              el("span", {
+                class: "flip-hint",
+                text: "Ketuk lagi untuk melihat sisi depan ↻",
+              }),
+            ]),
+          ],
+        );
+
         cardContent = [
           el("span", {
             class: "badge",
             style: "align-self:flex-start",
             text: current.badge,
           }),
-          el("h2", { text: current.title }),
           el(
-            "ul",
-            { class: "clean" },
-            current.points.map((pt) => el("li", { text: formatMath(pt) })),
+            "div",
+            {
+              class: "flip-scene",
+              onClick: () => {
+                vibrate(12);
+                const next = !state.flippedCards[current.cardKey];
+                state.flippedCards[current.cardKey] = next;
+                flipInner.classList.toggle("flipped", next);
+              },
+            },
+            [flipInner],
           ),
-        ];
-      } else if (current.kind === "example") {
-        cardContent = [
-          el("span", {
-            class: "badge",
-            style: "align-self:flex-start",
-            text: current.badge,
-          }),
-          el("h2", { text: current.title }),
-          current.extra &&
-            el("p", {
-              class: "math-text",
-              text: formatMath(current.extra),
-            }),
-          el("div", { class: "card card-soft" }, [
-            el("h3", { text: "Contoh Singkat" }),
-            el("p", {
-              class: "math-text",
-              text: formatMath(current.example),
-            }),
-          ]),
         ];
       } else if (current.kind === "quiz") {
         cardCls += " quiz-step";
