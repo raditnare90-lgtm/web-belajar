@@ -45,6 +45,7 @@
     stepDir: "next",
     joyPulse: false,
     flippedCards: {},
+    visitedSteps: {},
     authDemoFlipped: false,
     hearts: 3,
     lessonXp: 0,
@@ -666,6 +667,7 @@
     state.stepDir = "next";
     state.joyPulse = false;
     state.flippedCards = {};
+    state.visitedSteps = {};
     state.hearts = 3;
     state.lessonXp = 0;
     state.quizSelected = {};
@@ -1296,6 +1298,234 @@
     return steps;
   }
 
+  function svgEl(tag, attrs = {}, text = "") {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, String(v));
+    }
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  // Renders crisp vector SVG diagrams for math lessons directly from structured data.
+  function renderMathDiagramSvg(diagram) {
+    if (!diagram || !diagram.type) return null;
+    const svg = svgEl("svg", {
+      viewBox: "0 0 360 220",
+      class: "lesson-svg",
+      role: "img",
+      "aria-label": diagram.caption || "Diagram matematika",
+    });
+
+    if (diagram.type === "right-triangle") {
+      svg.appendChild(
+        svgEl("polygon", {
+          points: "70,180 280,180 70,45",
+          fill: "rgba(0,122,255,0.12)",
+          stroke: "#007aff",
+          "stroke-width": "2.5",
+          "stroke-linejoin": "round",
+        }),
+      );
+      svg.appendChild(
+        svgEl("polyline", {
+          points: "70,162 88,162 88,180",
+          fill: "none",
+          stroke: "#007aff",
+          "stroke-width": "2",
+        }),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "175", y: "202", "text-anchor": "middle", fill: "#0b1220", "font-size": "14", "font-weight": "700" },
+          diagram.a,
+        ),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "56", y: "115", "text-anchor": "end", fill: "#0b1220", "font-size": "14", "font-weight": "700" },
+          diagram.b,
+        ),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "194", y: "102", "text-anchor": "start", fill: "#5856d6", "font-size": "14", "font-weight": "700" },
+          diagram.c,
+        ),
+      );
+      return svg;
+    }
+
+    if (diagram.type === "circle") {
+      svg.appendChild(
+        svgEl("circle", {
+          cx: "180",
+          cy: "110",
+          r: "76",
+          fill: "rgba(0,122,255,0.12)",
+          stroke: "#007aff",
+          "stroke-width": "2.5",
+        }),
+      );
+      svg.appendChild(
+        svgEl("line", {
+          x1: "180",
+          y1: "110",
+          x2: "256",
+          y2: "110",
+          stroke: "#5856d6",
+          "stroke-width": "2.2",
+          "stroke-dasharray": "5 4",
+        }),
+      );
+      svg.appendChild(svgEl("circle", { cx: "180", cy: "110", r: "4", fill: "#007aff" }));
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "218", y: "100", "text-anchor": "middle", fill: "#5856d6", "font-size": "14", "font-weight": "700" },
+          `r = ${diagram.radius}`,
+        ),
+      );
+      return svg;
+    }
+
+    if (diagram.type === "rectangle") {
+      svg.appendChild(
+        svgEl("rect", {
+          x: "70",
+          y: "50",
+          width: "220",
+          height: "120",
+          rx: "6",
+          fill: "rgba(0,122,255,0.12)",
+          stroke: "#007aff",
+          "stroke-width": "2.5",
+        }),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "180", y: "194", "text-anchor": "middle", fill: "#0b1220", "font-size": "14", "font-weight": "700" },
+          diagram.width,
+        ),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "302", y: "115", "text-anchor": "start", fill: "#5856d6", "font-size": "14", "font-weight": "700" },
+          diagram.height,
+        ),
+      );
+      return svg;
+    }
+
+    if (diagram.type === "graph") {
+      const cx = 180;
+      const cy = 110;
+      const scale = 18;
+      for (let k = -5; k <= 5; k += 1) {
+        svg.appendChild(
+          svgEl("line", {
+            x1: cx + k * scale,
+            y1: 20,
+            x2: cx + k * scale,
+            y2: 200,
+            stroke: "rgba(148,163,184,0.28)",
+            "stroke-width": "1",
+          }),
+        );
+        svg.appendChild(
+          svgEl("line", {
+            x1: 50,
+            y1: cy + k * scale,
+            x2: 310,
+            y2: cy + k * scale,
+            stroke: "rgba(148,163,184,0.28)",
+            "stroke-width": "1",
+          }),
+        );
+      }
+      svg.appendChild(svgEl("line", { x1: 50, y1: cy, x2: 310, y2: cy, stroke: "#334155", "stroke-width": "1.8" }));
+      svg.appendChild(svgEl("line", { x1: cx, y1: 20, x2: cx, y2: 200, stroke: "#334155", "stroke-width": "1.8" }));
+      svg.appendChild(svgEl("text", { x: "314", y: cy + 4, fill: "#334155", "font-size": "12", "font-weight": "700" }, "x"));
+      svg.appendChild(svgEl("text", { x: cx + 6, y: "24", fill: "#334155", "font-size": "12", "font-weight": "700" }, "y"));
+
+      const a = Number(diagram.a) || 0;
+      const b = Number(diagram.b) || 0;
+      const c = Number(diagram.c) || 0;
+      const fn = diagram.fn || "poly";
+      const pts = [];
+      for (let x = -6; x <= 6; x += 0.15) {
+        const y =
+          fn === "sin"
+            ? a * Math.sin((b || 1) * x) + c
+            : fn === "cos"
+              ? a * Math.cos((b || 1) * x) + c
+              : a * x * x + b * x + c;
+        const px = cx + x * scale;
+        const py = cy - y * scale;
+        if (py >= 18 && py <= 202) pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+      }
+      if (pts.length > 1) {
+        svg.appendChild(
+          svgEl("polyline", {
+            points: pts.join(" "),
+            fill: "none",
+            stroke: "#007aff",
+            "stroke-width": "2.8",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          }),
+        );
+      }
+      if (diagram.label) {
+        svg.appendChild(
+          svgEl(
+            "text",
+            { x: "180", y: "214", "text-anchor": "middle", fill: "#5856d6", "font-size": "13", "font-weight": "700" },
+            diagram.label,
+          ),
+        );
+      }
+      return svg;
+    }
+
+    if (diagram.type === "fraction") {
+      const den = Math.max(1, Math.min(16, Number(diagram.denominator) || 4));
+      const num = Math.max(0, Math.min(den, Number(diagram.numerator) || 1));
+      const totalW = 280;
+      const startX = 40;
+      const cellW = totalW / den;
+      for (let idx = 0; idx < den; idx += 1) {
+        svg.appendChild(
+          svgEl("rect", {
+            x: startX + idx * cellW,
+            y: 72,
+            width: cellW - 2,
+            height: 64,
+            rx: "6",
+            fill: idx < num ? "rgba(0,122,255,0.72)" : "rgba(148,163,184,0.18)",
+            stroke: "#007aff",
+            "stroke-width": "1.6",
+          }),
+        );
+      }
+      svg.appendChild(
+        svgEl(
+          "text",
+          { x: "180", y: "168", "text-anchor": "middle", fill: "#0b1220", "font-size": "16", "font-weight": "700" },
+          `${num} / ${den}`,
+        ),
+      );
+      return svg;
+    }
+
+    return null;
+  }
+
   function renderLesson() {
     const item = state.activeCurriculum;
     const mod = item?.modules.find((m) => m.id === state.activeModuleId);
@@ -1368,31 +1598,42 @@
       let cardCls = `card step-card ${state.joyPulse ? "joy-hit" : state.stepDir === "prev" ? "dir-prev" : "dir-next"}`;
 
       if (current.kind === "concept") {
+        const diagramSvg = renderMathDiagramSvg(mod.lesson.diagram);
         const img = mod.lesson.image;
         const googleImgUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${item.topic} ${mod.title}`)}`;
-        const figureEl = img?.url
+        const figureEl = diagramSvg
           ? el("figure", { class: "lesson-figure" }, [
-              el("img", {
-                src: img.url,
-                alt: img.caption || mod.title,
-                loading: "lazy",
-                onError: (e) => {
-                  const fig = e.target?.closest("figure");
-                  if (fig) fig.remove();
-                },
-              }),
+              diagramSvg,
               el("figcaption", { class: "lesson-figcaption" }, [
-                el("span", { text: `Ilustrasi: ${img.caption || mod.title}` }),
-                el("a", {
-                  class: "source-link",
-                  href: googleImgUrl,
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                  text: "Lihat gambar lain di Google ↗",
+                el("span", {
+                  text: `Diagram: ${mod.lesson.diagram.caption || mod.title}`,
                 }),
+                el("span", { class: "badge", text: "SVG Presisi" }),
               ]),
             ])
-          : null;
+          : img?.url
+            ? el("figure", { class: "lesson-figure" }, [
+                el("img", {
+                  src: img.url,
+                  alt: img.caption || mod.title,
+                  loading: "lazy",
+                  onError: (e) => {
+                    const fig = e.target?.closest("figure");
+                    if (fig) fig.remove();
+                  },
+                }),
+                el("figcaption", { class: "lesson-figcaption" }, [
+                  el("span", { text: `Ilustrasi: ${img.caption || mod.title}` }),
+                  el("a", {
+                    class: "source-link",
+                    href: googleImgUrl,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    text: "Lihat gambar lain di Google ↗",
+                  }),
+                ]),
+              ])
+            : null;
 
         cardContent = [
           el("span", {
@@ -1581,6 +1822,8 @@
                 state.lessonStep = 0;
                 state.stepDir = "prev";
                 state.joyPulse = false;
+                state.flippedCards = {};
+                state.visitedSteps = {};
                 state.hearts = 3;
                 state.lessonXp = 0;
                 state.quizSelected = {};
@@ -1645,7 +1888,10 @@
                         : "Lanjut →",
                     onClick: () => {
                       vibrate(10);
-                      if (!isQuiz) state.lessonXp += 10;
+                      if (!isQuiz && !state.visitedSteps[stepIdx]) {
+                        state.visitedSteps[stepIdx] = true;
+                        state.lessonXp += 10;
+                      }
                       state.stepDir = "next";
                       state.joyPulse = false;
                       if (stepIdx < steps.length - 1) {

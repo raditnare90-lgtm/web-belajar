@@ -312,7 +312,9 @@ body::after {
 .flip-face.back {
   transform: rotateY(180deg);
   align-items: flex-start;
+  justify-content: flex-start;
   text-align: left;
+  overflow-y: auto;
   background: linear-gradient(
     145deg,
     rgba(240, 253, 244, 0.94) 0%,
@@ -323,6 +325,7 @@ body::after {
 
 .flip-face.back.center-back {
   align-items: center;
+  justify-content: center;
   text-align: center;
 }
 
@@ -334,7 +337,16 @@ body::after {
 }
 
 .flip-card.lesson-flip {
-  min-height: 230px;
+  min-height: 265px;
+}
+
+.lesson-svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  margin: 0 auto;
+  padding: 12px;
 }
 
 @media (max-width: 720px) {

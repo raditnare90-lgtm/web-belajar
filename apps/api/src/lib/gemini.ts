@@ -48,11 +48,50 @@ const aiCurriculumSchema = z.object({
     .max(10),
 });
 
+const aiDiagramSchema = z
+  .discriminatedUnion("type", [
+    z.object({
+      type: z.literal("right-triangle"),
+      a: z.string().trim().min(1).max(32),
+      b: z.string().trim().min(1).max(32),
+      c: z.string().trim().min(1).max(32),
+      caption: z.string().trim().max(120).optional(),
+    }),
+    z.object({
+      type: z.literal("circle"),
+      radius: z.string().trim().min(1).max(32),
+      caption: z.string().trim().max(120).optional(),
+    }),
+    z.object({
+      type: z.literal("rectangle"),
+      width: z.string().trim().min(1).max(32),
+      height: z.string().trim().min(1).max(32),
+      caption: z.string().trim().max(120).optional(),
+    }),
+    z.object({
+      type: z.literal("graph"),
+      a: z.coerce.number().min(-20).max(20),
+      b: z.coerce.number().min(-20).max(20),
+      c: z.coerce.number().min(-20).max(20),
+      fn: z.enum(["poly", "sin", "cos"]).optional(),
+      label: z.string().trim().max(60).optional(),
+      caption: z.string().trim().max(120).optional(),
+    }),
+    z.object({
+      type: z.literal("fraction"),
+      numerator: z.coerce.number().int().min(0).max(16),
+      denominator: z.coerce.number().int().min(1).max(16),
+      caption: z.string().trim().max(120).optional(),
+    }),
+  ])
+  .optional();
+
 const aiLessonSchema = z.object({
   explanation: z.string().trim().min(20).max(4000),
   keyPoints: z.array(z.string().trim().min(3).max(240)).min(2).max(6),
   example: z.string().trim().min(10).max(1500),
   imageQuery: z.string().trim().max(120).optional(),
+  diagram: aiDiagramSchema.catch(undefined),
   quiz: z
     .array(
       z
@@ -315,7 +354,7 @@ async function callGeminiLesson(input: {
     `Modul: "${input.moduleTitle}".`,
     `Kompetensi: ${input.objectives.join("; ")}.`,
     "Jika materi berkaitan dengan matematika, fisika, atau kimia, tuliskan setiap rumus di dalam tanda $...$ memakai LaTeX standar (misal $\\frac{a}{b}$, $\\sqrt{x^2 + y^2}$, $L = \\pi r^2$, $x_1, x_2$, $\\leq$, $\\geq$, $\\neq$, $\\pm$, $\\times$, $\\theta$) agar dirender sebagai rumus buku teks asli.",
-    'Sertakan juga field "imageQuery" berisi 2-4 kata kunci bahasa Inggris untuk mencari diagram/ilustrasi/foto edukasi yang relevan di Wikipedia (misal "Pythagorean theorem", "Animal cell", "Newton laws", "Photosynthesis").',
+    'Visualisasi Hybrid: untuk materi Matematika/Geometri/Grafik, sertakan field "diagram" yang paling cocok (pilih salah satu: {"type":"right-triangle","a":"6 cm","b":"8 cm","c":"10 cm","caption":"..."} | {"type":"circle","radius":"7 cm","caption":"..."} | {"type":"rectangle","width":"10 cm","height":"5 cm","caption":"..."} | {"type":"graph","a":1,"b":-2,"c":-3,"fn":"poly","label":"y = x^2 - 2x - 3","caption":"..."} | {"type":"fraction","numerator":3,"denominator":4,"caption":"..."}). Untuk topik non-matematika (Biologi/Sejarah/Geografi/Astronomi/dll), kosongkan "diagram" dan isi "imageQuery" (2-4 kata bahasa Inggris untuk cari foto Wikipedia).',
     "Jawab HANYA dalam format JSON valid tanpa teks tambahan, dengan struktur persis:",
     '{"explanation":"penjelasan konsep 2-3 paragraf singkat yang mudah dipahami","keyPoints":["Poin penting 1","Poin penting 2","Poin penting 3"],"example":"1 contoh nyata atau langkah pengerjaan sederhana","imageQuery":"short visual keyword in English","quiz":[{"question":"Pertanyaan latihan","options":["Pilihan A","Pilihan B","Pilihan C","Pilihan D"],"answerIndex":0,"explanation":"Pembahasan singkat kenapa jawaban itu benar"}]}',
     "Buat 3 soal kuis pilihan ganda dengan 4 pilihan masing-masing.",
@@ -334,15 +373,18 @@ async function callGeminiLesson(input: {
     );
   }
 
-  const image = await findEducationalImage(
-    parsed.imageQuery || `${input.topic} ${input.moduleTitle}`,
-  );
+  const image = parsed.diagram
+    ? undefined
+    : await findEducationalImage(
+        parsed.imageQuery || `${input.topic} ${input.moduleTitle}`,
+      );
 
   return {
     explanation: parsed.explanation,
     keyPoints: parsed.keyPoints,
     example: parsed.example,
     quiz: parsed.quiz,
+    ...(parsed.diagram ? { diagram: parsed.diagram } : {}),
     ...(image ? { image } : {}),
   };
 }

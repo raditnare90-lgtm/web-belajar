@@ -39,12 +39,48 @@ export type CurriculumLessonImage = {
   caption: string;
 };
 
+export type CurriculumDiagram =
+  | {
+      type: "right-triangle";
+      a: string;
+      b: string;
+      c: string;
+      caption?: string;
+    }
+  | {
+      type: "circle";
+      radius: string;
+      caption?: string;
+    }
+  | {
+      type: "rectangle";
+      width: string;
+      height: string;
+      caption?: string;
+    }
+  | {
+      type: "graph";
+      a: number;
+      b: number;
+      c: number;
+      fn?: "poly" | "sin" | "cos";
+      label?: string;
+      caption?: string;
+    }
+  | {
+      type: "fraction";
+      numerator: number;
+      denominator: number;
+      caption?: string;
+    };
+
 export type CurriculumLesson = {
   explanation: string;
   keyPoints: string[];
   example: string;
   quiz: CurriculumQuizItem[];
   image?: CurriculumLessonImage;
+  diagram?: CurriculumDiagram;
 };
 
 export type CurriculumModule = {
