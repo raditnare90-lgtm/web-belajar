@@ -15,11 +15,64 @@
     lessonStep: 0,
     quizAnswers: {},
     tutorMessages: [],
+    topicDraft: "",
     level: "pemula",
     busy: false,
     error: "",
     devHealth: null,
   };
+
+  // Remembers previous pill thumb position per group for liquid glass glide.
+  const pillMemory = {};
+
+  function makeLiquidPills(groupId, options, activeValue, onSelect) {
+    const thumb = el("div", { class: "pill-thumb", "aria-hidden": "true" });
+    const buttons = options.map((opt) =>
+      el("button", {
+        type: "button",
+        class: `pill ${activeValue === opt.value ? "active" : ""}`,
+        text: opt.label,
+        onClick: () => {
+          if (activeValue === opt.value) return;
+          const prevBtn = buttons.find((b) => b.classList.contains("active"));
+          if (prevBtn) {
+            pillMemory[groupId] = {
+              left: prevBtn.offsetLeft,
+              width: prevBtn.offsetWidth,
+            };
+          }
+          onSelect(opt.value);
+        },
+      }),
+    );
+
+    const group = el("div", { class: "pill-group" }, [thumb, ...buttons]);
+
+    requestAnimationFrame(() => {
+      const activeIdx = options.findIndex((o) => o.value === activeValue);
+      const target = buttons[Math.max(0, activeIdx)];
+      if (!target) return;
+      const nextLeft = target.offsetLeft;
+      const nextWidth = target.offsetWidth;
+      const prev = pillMemory[groupId];
+
+      if (prev && (prev.left !== nextLeft || prev.width !== nextWidth)) {
+        thumb.style.transition = "none";
+        thumb.style.width = `${prev.width}px`;
+        thumb.style.transform = `translate3d(${prev.left}px, 0, 0)`;
+        void thumb.offsetWidth; // Force reflow before spring glide.
+        thumb.style.transition = "";
+      } else {
+        thumb.style.transition = "none";
+      }
+
+      thumb.style.width = `${nextWidth}px`;
+      thumb.style.transform = `translate3d(${nextLeft}px, 0, 0)`;
+      pillMemory[groupId] = { left: nextLeft, width: nextWidth };
+    });
+
+    return group;
+  }
 
   const MATH_SYMBOLS = [
     "²",
@@ -410,6 +463,10 @@
       id: "topic-input",
       placeholder: "Contoh: Matematika SMA Kelas 10, Python Dasar, UTBK SNBT",
       maxlength: 160,
+      value: state.topicDraft,
+      onInput: (e) => {
+        state.topicDraft = e.target.value;
+      },
     });
 
     const levels = [
@@ -434,6 +491,7 @@
               method: "POST",
               body: { topic, level: state.level },
             });
+            state.topicDraft = "";
             state.curricula = [res.data, ...state.curricula];
             state.activeCurriculum = res.data;
             state.view = "curriculum";
@@ -459,21 +517,10 @@
         ]),
         el("div", { class: "field" }, [
           el("label", { text: "Tingkat" }),
-          el(
-            "div",
-            { class: "pill-group" },
-            levels.map((lv) =>
-              el("button", {
-                type: "button",
-                class: `pill ${state.level === lv.value ? "active" : ""}`,
-                text: lv.label,
-                onClick: () => {
-                  state.level = lv.value;
-                  render();
-                },
-              }),
-            ),
-          ),
+          makeLiquidPills("level", levels, state.level, (val) => {
+            state.level = val;
+            render();
+          }),
         ]),
         state.error && el("div", { class: "alert", text: state.error }),
         el("button", {
@@ -695,8 +742,8 @@
     if (!item || !mod) return renderHome();
 
     const tabs = [
-      { key: "belajar", label: "Belajar Bertahap" },
-      { key: "tutor", label: "Tutor AI" },
+      { value: "belajar", label: "Belajar Bertahap" },
+      { value: "tutor", label: "Tutor AI" },
     ];
 
     let tabBody = null;
@@ -1035,22 +1082,11 @@
         el("h1", { text: mod.title }),
         el("p", { class: "muted", text: mod.summary }),
       ]),
-      el(
-        "div",
-        { class: "pill-group" },
-        tabs.map((t) =>
-          el("button", {
-            type: "button",
-            class: `pill ${state.lessonTab === t.key ? "active" : ""}`,
-            text: t.label,
-            onClick: () => {
-              state.lessonTab = t.key;
-              state.error = "";
-              render();
-            },
-          }),
-        ),
-      ),
+      makeLiquidPills("lesson-tab", tabs, state.lessonTab, (val) => {
+        state.lessonTab = val;
+        state.error = "";
+        render();
+      }),
       tabBody,
       el("button", {
         type: "button",
