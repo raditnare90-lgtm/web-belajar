@@ -53,6 +53,28 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     }
   }
 
+  async function signInWithGoogle() {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/",
+      });
+      if (result.error) {
+        setError(
+          result.error.message ||
+            "Login Google belum aktif. Pastikan GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET sudah diisi.",
+        );
+      }
+    } catch {
+      setError("Gagal memulai login Google. Periksa koneksi Anda.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   const incomplete =
     !email.trim() || password.length < 8 || (signingUp && !name.trim());
 
@@ -156,6 +178,14 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
                   ? "Create account"
                   : "Sign in"}
             </Text>
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            onPress={() => void signInWithGoogle()}
+            disabled={pending}
+          >
+            <Text>Lanjutkan dengan Google</Text>
           </Button>
         </View>
         <View className="flex-row justify-center gap-1">

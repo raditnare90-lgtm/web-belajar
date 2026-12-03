@@ -239,6 +239,43 @@
               ? "Daftar & Mulai Belajar"
               : "Masuk",
         }),
+        el("div", { class: "divider", text: "atau" }),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn btn-outline",
+            disabled: state.busy,
+            onClick: async () => {
+              state.error = "";
+              state.busy = true;
+              render();
+              try {
+                const res = await api("/api/auth/sign-in/social", {
+                  method: "POST",
+                  body: { provider: "google", callbackURL: "/" },
+                });
+                if (res?.url) {
+                  window.location.href = res.url;
+                  return;
+                }
+                throw new Error("URL login Google tidak tersedia.");
+              } catch (err) {
+                state.error =
+                  err.message?.includes("not found") ||
+                  err.message?.includes("Provider")
+                    ? "Login Google belum diaktifkan: tambahkan GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET di Environment Variables Vercel."
+                    : err.message;
+                state.busy = false;
+                render();
+              }
+            },
+          },
+          [
+            el("span", { class: "google-badge", text: "G" }),
+            "Lanjutkan dengan Google",
+          ],
+        ),
         el(
           "button",
           {
@@ -731,11 +768,18 @@
           ]),
       ]),
       el("div", { class: "card" }, [
-        el("h2", { text: "Konfigurasi AI & Server" }),
+        el("h2", { text: "Konfigurasi AI & Google OAuth" }),
         el("p", {
           class: "muted",
-          text: "Atur GEMINI_API_KEY di .env.local (lokal) atau Environment Variables pada platform deploy (Railway/Render/Fly.io). Key hanya disimpan di server.",
+          text: "Atur GEMINI_API_KEY, GOOGLE_CLIENT_ID, dan GOOGLE_CLIENT_SECRET di .env.local (lokal) atau Environment Variables Vercel.",
         }),
+        el("div", { class: "info-row" }, [
+          el("span", { class: "muted", text: "Google Redirect URI" }),
+          el("strong", {
+            class: "small",
+            text: `${window.location.origin}/api/auth/callback/google`,
+          }),
+        ]),
         state.devHealth &&
           el("div", {
             class: `alert ${state.devHealth.ok ? "alert-ok" : ""}`,

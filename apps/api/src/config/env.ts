@@ -75,6 +75,17 @@ const schema = z.object({
     .transform((value) => (value === "" ? undefined : value))
     .optional(),
   GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.5-flash-lite"),
+  // Optional Google OAuth credentials for "Sign in with Google" (Better Auth).
+  GOOGLE_CLIENT_ID: z
+    .string()
+    .trim()
+    .transform((value) => (value === "" ? undefined : value))
+    .optional(),
+  GOOGLE_CLIENT_SECRET: z
+    .string()
+    .trim()
+    .transform((value) => (value === "" ? undefined : value))
+    .optional(),
 });
 
 const parsed = schema.safeParse(process.env);

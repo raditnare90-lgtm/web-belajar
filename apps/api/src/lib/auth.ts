@@ -35,6 +35,16 @@ export const auth = betterAuth({
     // Add an email provider before enabling verification or password recovery.
     requireEmailVerification: false,
   },
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    ? {
+        socialProviders: {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+          },
+        },
+      }
+    : {}),
   rateLimit: {
     // Better Auth only turns its limiter on by itself when NODE_ENV is
     // production, so a server started without it would accept unlimited
