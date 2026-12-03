@@ -11,7 +11,8 @@
     curricula: [],
     activeCurriculum: null,
     activeModuleId: null,
-    lessonTab: "materi", // materi | kuis | tutor
+    lessonTab: "belajar", // belajar | tutor
+    lessonStep: 0,
     quizAnswers: {},
     tutorMessages: [],
     level: "pemula",
@@ -208,7 +209,8 @@
   async function openLesson(moduleId) {
     if (!state.activeCurriculum) return;
     state.activeModuleId = moduleId;
-    state.lessonTab = "materi";
+    state.lessonTab = "belajar";
+    state.lessonStep = 0;
     state.quizAnswers = {};
     state.tutorMessages = [];
     state.error = "";
@@ -626,25 +628,90 @@
     ]);
   }
 
+  function buildLessonSteps(lesson) {
+    const paragraphs = String(lesson.explanation || "")
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const firstPara = paragraphs[0] || lesson.explanation;
+    const restParas = paragraphs.slice(1).join("\n\n");
+    const quiz = Array.isArray(lesson.quiz) ? lesson.quiz : [];
+    const steps = [];
+
+    steps.push({
+      kind: "concept",
+      badge: "Konsep Inti",
+      title: "Pahami Dasar Materinya",
+      body: firstPara,
+    });
+
+    if (lesson.keyPoints?.length) {
+      steps.push({
+        kind: "points",
+        badge: "Poin Penting",
+        title: "Hal yang Perlu Diingat",
+        points: lesson.keyPoints,
+      });
+    }
+
+    if (quiz[0]) {
+      steps.push({
+        kind: "quiz",
+        badge: "Kuis Selingan 1",
+        quizIndex: 0,
+        quiz: quiz[0],
+      });
+    }
+
+    steps.push({
+      kind: "example",
+      badge: "Pendalaman & Contoh",
+      title: "Lihat Contoh Penerapannya",
+      extra: restParas,
+      example: lesson.example,
+    });
+
+    for (let i = 1; i < quiz.length; i += 1) {
+      steps.push({
+        kind: "quiz",
+        badge: i === quiz.length - 1 ? "Kuis Penutup" : `Kuis Selingan ${i + 1}`,
+        quizIndex: i,
+        quiz: quiz[i],
+      });
+    }
+
+    steps.push({
+      kind: "finish",
+      badge: "Selesai",
+      totalQuiz: quiz.length,
+    });
+
+    return steps;
+  }
+
   function renderLesson() {
     const item = state.activeCurriculum;
     const mod = item?.modules.find((m) => m.id === state.activeModuleId);
     if (!item || !mod) return renderHome();
 
     const tabs = [
-      { key: "materi", label: "Materi" },
-      { key: "kuis", label: "Kuis" },
+      { key: "belajar", label: "Belajar Bertahap" },
       { key: "tutor", label: "Tutor AI" },
     ];
 
     let tabBody = null;
-    if (state.lessonTab !== "tutor" && !mod.lesson) {
-      tabBody = el("div", { class: "card center" }, [
+    if (state.lessonTab === "belajar" && !mod.lesson) {
+      tabBody = el("div", { class: "card" }, [
         state.busy
-          ? el("p", {
-              class: "muted",
-              text: "Menyiapkan materi ringkas & kuis…",
-            })
+          ? el("div", { class: "stack" }, [
+              el("p", {
+                class: "muted",
+                text: "Menyiapkan langkah belajar & kuis selingan…",
+              }),
+              el("div", { class: "skeleton" }),
+              el("div", { class: "skeleton skeleton-lg" }),
+              el("div", { class: "skeleton" }),
+            ])
           : state.error
             ? el("div", { class: "stack" }, [
                 el("div", { class: "alert", text: state.error }),
@@ -657,71 +724,205 @@
               ])
             : el("p", { class: "muted", text: "Memuat materi…" }),
       ]);
-    } else if (state.lessonTab === "materi" && mod.lesson) {
-      tabBody = el("div", { class: "stack" }, [
-        el("div", { class: "card" }, [
-          el("h3", { text: "Penjelasan Konsep" }),
+    } else if (state.lessonTab === "belajar" && mod.lesson) {
+      const steps = buildLessonSteps(mod.lesson);
+      const stepIdx = Math.min(state.lessonStep, steps.length - 1);
+      const current = steps[stepIdx];
+      const isQuiz = current.kind === "quiz";
+      const chosen = isQuiz ? state.quizAnswers[current.quizIndex] : undefined;
+      const answered = chosen !== undefined;
+
+      const stepProgress = el("div", { class: "stack" }, [
+        el("div", { class: "row between small muted" }, [
+          el("span", {
+            text: `Langkah ${stepIdx + 1} dari ${steps.length}`,
+          }),
+          el("span", { text: current.badge }),
+        ]),
+        el(
+          "div",
+          { class: "step-dots" },
+          steps.map((_s, i) =>
+            el("div", {
+              class: `step-dot ${i < stepIdx ? "done" : i === stepIdx ? "current" : ""}`,
+            }),
+          ),
+        ),
+      ]);
+
+      let cardContent = [];
+      let cardCls = "card step-card";
+
+      if (current.kind === "concept") {
+        cardContent = [
+          el("span", {
+            class: "badge",
+            style: "align-self:flex-start",
+            text: current.badge,
+          }),
+          el("h2", { text: current.title }),
           el("p", {
             class: "math-text",
-            text: formatMath(mod.lesson.explanation),
+            text: formatMath(current.body),
           }),
-        ]),
-        el("div", { class: "card" }, [
-          el("h3", { text: "Poin Penting" }),
+        ];
+      } else if (current.kind === "points") {
+        cardContent = [
+          el("span", {
+            class: "badge",
+            style: "align-self:flex-start",
+            text: current.badge,
+          }),
+          el("h2", { text: current.title }),
           el(
             "ul",
             { class: "clean" },
-            mod.lesson.keyPoints.map((kp) =>
-              el("li", { text: formatMath(kp) }),
-            ),
+            current.points.map((pt) => el("li", { text: formatMath(pt) })),
           ),
-        ]),
-        el("div", { class: "card card-soft" }, [
-          el("h3", { text: "Contoh Singkat" }),
-          el("p", {
-            class: "math-text",
-            text: formatMath(mod.lesson.example),
+        ];
+      } else if (current.kind === "example") {
+        cardContent = [
+          el("span", {
+            class: "badge",
+            style: "align-self:flex-start",
+            text: current.badge,
           }),
-        ]),
-      ]);
-    } else if (state.lessonTab === "kuis" && mod.lesson) {
-      tabBody = el(
-        "div",
-        { class: "stack" },
-        mod.lesson.quiz.map((q, qIdx) => {
-          const chosen = state.quizAnswers[qIdx];
-          const answered = chosen !== undefined;
-          return el("div", { class: "card" }, [
-            el("h3", {
+          el("h2", { text: current.title }),
+          current.extra &&
+            el("p", {
               class: "math-text",
-              text: `${qIdx + 1}. ${formatMath(q.question)}`,
+              text: formatMath(current.extra),
             }),
-            el(
-              "div",
-              { class: "stack" },
-              q.options.map((opt, optIdx) => {
-                let cls = "quiz-opt";
-                if (answered && optIdx === q.answerIndex) cls += " correct";
-                else if (answered && optIdx === chosen) cls += " wrong";
-                return el("button", {
-                  type: "button",
-                  class: cls,
-                  text: formatMath(opt),
-                  onClick: () => {
-                    state.quizAnswers[qIdx] = optIdx;
+          el("div", { class: "card card-soft" }, [
+            el("h3", { text: "Contoh Singkat" }),
+            el("p", {
+              class: "math-text",
+              text: formatMath(current.example),
+            }),
+          ]),
+        ];
+      } else if (current.kind === "quiz") {
+        cardCls += " quiz-step";
+        const q = current.quiz;
+        cardContent = [
+          el("span", {
+            class: "badge",
+            style: "align-self:flex-start",
+            text: current.badge,
+          }),
+          el("h2", {
+            class: "math-text",
+            text: formatMath(q.question),
+          }),
+          el(
+            "div",
+            { class: "stack" },
+            q.options.map((opt, optIdx) => {
+              let cls = "quiz-opt";
+              if (answered && optIdx === q.answerIndex) cls += " correct";
+              else if (answered && optIdx === chosen) cls += " wrong";
+              return el("button", {
+                type: "button",
+                class: cls,
+                text: formatMath(opt),
+                onClick: () => {
+                  state.quizAnswers[current.quizIndex] = optIdx;
+                  render();
+                },
+              });
+            }),
+          ),
+          answered &&
+            el("div", {
+              class: `alert math-text ${chosen === q.answerIndex ? "alert-ok" : ""}`,
+              text: `${chosen === q.answerIndex ? "Benar! " : "Kurang tepat. "}${formatMath(q.explanation)}`,
+            }),
+        ];
+      } else if (current.kind === "finish") {
+        cardCls += " finish-step";
+        const correctCount = mod.lesson.quiz.filter(
+          (q, idx) => state.quizAnswers[idx] === q.answerIndex,
+        ).length;
+        cardContent = [
+          el("span", {
+            class: "badge",
+            style: "align-self:flex-start",
+            text: "Modul Tuntas",
+          }),
+          el("h2", { text: "Keren! Kamu menyelesaikan semua langkah" }),
+          el("p", {
+            class: "muted",
+            text: `Skor kuis selingan: ${correctCount}/${current.totalQuiz} benar. Kamu bisa mengulang langkah atau menandai modul ini selesai.`,
+          }),
+          el("div", { class: "row wrap" }, [
+            el("button", {
+              type: "button",
+              class: "btn",
+              text: mod.completed
+                ? "Kembali ke Daftar Modul"
+                : "Selesaikan Modul & Kembali",
+              onClick: async () => {
+                if (!mod.completed) {
+                  await toggleModule(mod.id, true);
+                }
+                state.view = "curriculum";
+                render();
+              },
+            }),
+            el("button", {
+              type: "button",
+              class: "btn btn-outline",
+              text: "Ulangi dari Awal",
+              onClick: () => {
+                state.lessonStep = 0;
+                state.quizAnswers = {};
+                render();
+              },
+            }),
+          ]),
+        ];
+      }
+
+      const navRow =
+        current.kind === "finish"
+          ? null
+          : el("div", { class: "row between" }, [
+              el("button", {
+                type: "button",
+                class: "btn btn-outline",
+                disabled: stepIdx === 0,
+                text: "← Sebelumnya",
+                onClick: () => {
+                  if (stepIdx > 0) {
+                    state.lessonStep = stepIdx - 1;
                     render();
-                  },
-                });
+                  }
+                },
               }),
-            ),
-            answered &&
-              el("div", {
-                class: `alert math-text ${chosen === q.answerIndex ? "alert-ok" : ""}`,
-                text: `${chosen === q.answerIndex ? "Benar! " : "Kurang tepat. "}${formatMath(q.explanation)}`,
+              el("button", {
+                type: "button",
+                class: "btn",
+                disabled: isQuiz && !answered,
+                text:
+                  isQuiz && !answered
+                    ? "Pilih Jawaban Dulu"
+                    : stepIdx === steps.length - 2
+                      ? "Lihat Ringkasan →"
+                      : "Lanjut →",
+                onClick: () => {
+                  if (stepIdx < steps.length - 1) {
+                    state.lessonStep = stepIdx + 1;
+                    render();
+                  }
+                },
               }),
-          ]);
-        }),
-      );
+            ]);
+
+      tabBody = el("div", { class: "stack" }, [
+        stepProgress,
+        el("div", { class: cardCls }, cardContent),
+        navRow,
+      ]);
     } else if (state.lessonTab === "tutor") {
       const qInput = el("input", {
         type: "text",
