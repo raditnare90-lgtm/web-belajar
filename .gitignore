@@ -29,3 +29,7 @@ coverage/
 *.log
 .claude/settings.local.json
 .codex/config.local.toml
+.neon
+
+.vercel
+.env*

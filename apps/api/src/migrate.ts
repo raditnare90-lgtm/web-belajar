@@ -19,10 +19,12 @@ let pool: Pool | undefined;
 try {
   pool = new Pool({
     connectionString: databaseUrl(
-      process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL,
+      process.env.MIGRATION_DATABASE_URL ||
+        process.env.DATABASE_URL_UNPOOLED ||
+        process.env.DATABASE_URL,
     ),
     max: 1,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000,
   });
   pool.on("error", () =>
     console.error("The PostgreSQL migration connection was interrupted."),
