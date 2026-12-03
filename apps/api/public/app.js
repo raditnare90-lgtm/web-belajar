@@ -4,6 +4,36 @@
   const devBtn = document.getElementById("dev-btn");
   const logoutBtn = document.getElementById("logout-btn");
 
+  function loadProgressStats() {
+    try {
+      const raw = localStorage.getItem("nalarin_duo_stats");
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed.xp === "number") return parsed;
+    } catch {
+      // Ignore storage failures.
+    }
+    return { xp: 0, streak: 1, lastDate: "" };
+  }
+
+  function addXp(amount) {
+    const today = new Date().toISOString().slice(0, 10);
+    const stats = loadProgressStats();
+    let streak = stats.streak || 1;
+    if (stats.lastDate && stats.lastDate !== today) {
+      const diff =
+        (new Date(today).getTime() - new Date(stats.lastDate).getTime()) /
+        86_400_000;
+      streak = diff <= 1.5 ? streak + 1 : 1;
+    }
+    const next = { xp: stats.xp + amount, streak, lastDate: today };
+    try {
+      localStorage.setItem("nalarin_duo_stats", JSON.stringify(next));
+    } catch {
+      // Ignore storage failures.
+    }
+    return next;
+  }
+
   const state = {
     user: null,
     view: "loading", // auth | home | curriculum | lesson | dev
@@ -13,7 +43,10 @@
     activeModuleId: null,
     lessonTab: "belajar", // belajar | tutor
     lessonStep: 0,
-    quizAnswers: {},
+    hearts: 3,
+    lessonXp: 0,
+    quizSelected: {},
+    quizChecked: {},
     tutorMessages: [],
     topicDraft: "",
     level: "pemula",
@@ -264,7 +297,10 @@
     state.activeModuleId = moduleId;
     state.lessonTab = "belajar";
     state.lessonStep = 0;
-    state.quizAnswers = {};
+    state.hearts = 3;
+    state.lessonXp = 0;
+    state.quizSelected = {};
+    state.quizChecked = {};
     state.tutorMessages = [];
     state.error = "";
     state.view = "lesson";
@@ -489,6 +525,8 @@
     );
     const firstName = (state.user?.name || "Pelajar").split(" ")[0];
 
+    const duoStats = loadProgressStats();
+
     const hero = el("div", { class: "hero-header" }, [
       el("div", { class: "stack", style: "gap:4px" }, [
         el("span", {
@@ -504,7 +542,7 @@
       ]),
       el("div", { class: "stat-pill" }, [
         el("span", {
-          text: `${state.curricula.length} Kurikulum · ${totalDoneModules} Modul Selesai`,
+          text: `🔥 ${duoStats.streak} hari · ⚡ ${duoStats.xp} XP · ${totalDoneModules} Modul`,
         }),
       ]),
     ]);
@@ -687,42 +725,75 @@
         el("h1", { text: item.topic }),
         el("p", { class: "muted", text: item.summary }),
       ]),
-      el("h2", { text: "Daftar Modul (klik modul untuk belajar)" }),
-      ...item.modules.map((mod, idx) =>
-        el("div", { class: `list-item ${mod.completed ? "done" : ""}` }, [
-          el("div", { class: "row between wrap" }, [
-            el("div", { class: "row", style: "gap:12px" }, [
-              el("span", {
-                class: `mod-num ${mod.completed ? "done" : ""}`,
-                text: mod.completed ? "✓" : String(idx + 1).padStart(2, "0"),
+      el("h2", { text: "Jalur Belajar (pilih modul untuk mulai)" }),
+      el(
+        "div",
+        { class: "duo-path" },
+        item.modules.flatMap((mod, idx) => {
+          const firstIncomplete = item.modules.findIndex((m) => !m.completed);
+          const isCurrent = idx === firstIncomplete;
+          const nodes = [];
+          if (idx > 0) {
+            nodes.push(
+              el("div", {
+                class: `duo-path-connector ${item.modules[idx - 1].completed ? "done" : ""}`,
               }),
-              el("h3", {
-                class: mod.completed ? "strike" : "",
-                text: mod.title,
-              }),
-            ]),
-            el("div", { class: "row" }, [
-              el("button", {
-                type: "button",
-                class: "btn btn-outline btn-sm",
-                text: mod.completed ? "Batal Selesai" : "Tandai Selesai",
-                onClick: () => void toggleModule(mod.id, !mod.completed),
-              }),
-              el("button", {
-                type: "button",
-                class: "btn btn-sm",
-                text: "Belajar →",
-                onClick: () => void openLesson(mod.id),
-              }),
-            ]),
-          ]),
-          el("p", { class: "muted", text: mod.summary }),
-          el(
-            "ul",
-            { class: "clean" },
-            mod.objectives.map((o) => el("li", { text: o })),
-          ),
-        ]),
+            );
+          }
+          nodes.push(
+            el(
+              "div",
+              {
+                class: `list-item duo-path-node ${mod.completed ? "done" : ""} ${isCurrent ? "current" : ""}`,
+              },
+              [
+                el("div", { class: "row between wrap" }, [
+                  el("div", { class: "row", style: "gap:12px" }, [
+                    el("span", {
+                      class: `mod-num ${mod.completed ? "done" : isCurrent ? "current" : ""}`,
+                      text: mod.completed
+                        ? "✓"
+                        : String(idx + 1).padStart(2, "0"),
+                    }),
+                    el("div", { class: "stack", style: "gap:2px" }, [
+                      isCurrent &&
+                        el("span", {
+                          class: "small",
+                          style: "color:var(--primary);font-weight:700",
+                          text: "LANJUTKAN DI SINI",
+                        }),
+                      el("h3", {
+                        class: mod.completed ? "strike" : "",
+                        text: mod.title,
+                      }),
+                    ]),
+                  ]),
+                  el("div", { class: "row" }, [
+                    el("button", {
+                      type: "button",
+                      class: "btn btn-outline btn-sm",
+                      text: mod.completed ? "Batal" : "Selesai",
+                      onClick: () => void toggleModule(mod.id, !mod.completed),
+                    }),
+                    el("button", {
+                      type: "button",
+                      class: "btn btn-sm",
+                      text: isCurrent ? "Mulai →" : "Belajar →",
+                      onClick: () => void openLesson(mod.id),
+                    }),
+                  ]),
+                ]),
+                el("p", { class: "muted", text: mod.summary }),
+                el(
+                  "ul",
+                  { class: "clean" },
+                  mod.objectives.map((o) => el("li", { text: o })),
+                ),
+              ],
+            ),
+          );
+          return nodes;
+        }),
       ),
       item.sources?.length > 0 &&
         el("div", { class: "card" }, [
@@ -841,25 +912,37 @@
       const stepIdx = Math.min(state.lessonStep, steps.length - 1);
       const current = steps[stepIdx];
       const isQuiz = current.kind === "quiz";
-      const chosen = isQuiz ? state.quizAnswers[current.quizIndex] : undefined;
-      const answered = chosen !== undefined;
+      const selected = isQuiz
+        ? state.quizSelected[current.quizIndex]
+        : undefined;
+      const checked = isQuiz
+        ? Boolean(state.quizChecked[current.quizIndex])
+        : false;
+      const progressPct = Math.round(((stepIdx + 1) / steps.length) * 100);
+      const heartsText =
+        "❤️".repeat(Math.max(0, state.hearts)) +
+        "🤍".repeat(Math.max(0, 3 - state.hearts));
 
-      const stepProgress = el("div", { class: "stack" }, [
-        el("div", { class: "row between small muted" }, [
-          el("span", {
-            text: `Langkah ${stepIdx + 1} dari ${steps.length}`,
+      const duoHud = el("div", { class: "duo-hud" }, [
+        el("button", {
+          type: "button",
+          class: "btn btn-ghost btn-sm",
+          text: "✕",
+          "aria-label": "Kembali ke jalur belajar",
+          onClick: () => {
+            state.view = "curriculum";
+            state.error = "";
+            render();
+          },
+        }),
+        el("div", { class: "duo-bar-track" }, [
+          el("div", {
+            class: "duo-bar-fill",
+            style: `width:${progressPct}%`,
           }),
-          el("span", { text: current.badge }),
         ]),
-        el(
-          "div",
-          { class: "step-dots" },
-          steps.map((_s, i) =>
-            el("div", {
-              class: `step-dot ${i < stepIdx ? "done" : i === stepIdx ? "current" : ""}`,
-            }),
-          ),
-        ),
+        el("span", { class: "duo-xp", text: `⚡ +${state.lessonXp} XP` }),
+        el("span", { class: "duo-hearts", text: heartsText }),
       ]);
 
       let cardContent = [];
@@ -916,6 +999,9 @@
       } else if (current.kind === "quiz") {
         cardCls += " quiz-step";
         const q = current.quiz;
+        const letters = ["A", "B", "C", "D", "E"];
+        const isCorrect = checked && selected === q.answerIndex;
+
         cardContent = [
           el("span", {
             class: "badge",
@@ -930,50 +1016,85 @@
             "div",
             { class: "stack" },
             q.options.map((opt, optIdx) => {
-              let cls = "quiz-opt";
-              if (answered && optIdx === q.answerIndex) cls += " correct";
-              else if (answered && optIdx === chosen) cls += " wrong";
-              return el("button", {
-                type: "button",
-                class: cls,
-                text: formatMath(opt),
-                onClick: () => {
-                  state.quizAnswers[current.quizIndex] = optIdx;
-                  render();
+              let cls = "quiz-opt duo-opt";
+              if (checked && optIdx === q.answerIndex) cls += " correct";
+              else if (checked && optIdx === selected) cls += " wrong";
+              else if (!checked && optIdx === selected) cls += " selected";
+              return el(
+                "button",
+                {
+                  type: "button",
+                  class: cls,
+                  disabled: checked,
+                  onClick: () => {
+                    if (checked) return;
+                    state.quizSelected[current.quizIndex] = optIdx;
+                    render();
+                  },
                 },
-              });
+                [
+                  el("span", {
+                    class: "duo-opt-key",
+                    text: letters[optIdx] || String(optIdx + 1),
+                  }),
+                  el("span", { text: formatMath(opt) }),
+                ],
+              );
             }),
           ),
-          answered &&
-            el("div", {
-              class: `alert math-text ${chosen === q.answerIndex ? "alert-ok" : ""}`,
-              text: `${chosen === q.answerIndex ? "Benar! " : "Kurang tepat. "}${formatMath(q.explanation)}`,
-            }),
+          checked &&
+            el("div", { class: `duo-feedback ${isCorrect ? "ok" : "bad"}` }, [
+              el("strong", {
+                text: isCorrect
+                  ? "Hebat! Jawaban Benar (+25 XP)"
+                  : "Belum tepat — yuk pahami pembahasannya",
+              }),
+              el("span", {
+                class: "math-text small",
+                text: formatMath(q.explanation),
+              }),
+            ]),
         ];
       } else if (current.kind === "finish") {
         cardCls += " finish-step";
         const correctCount = mod.lesson.quiz.filter(
-          (q, idx) => state.quizAnswers[idx] === q.answerIndex,
+          (q, idx) => state.quizSelected[idx] === q.answerIndex,
         ).length;
+        const accuracy =
+          current.totalQuiz > 0
+            ? Math.round((correctCount / current.totalQuiz) * 100)
+            : 100;
+        const totalEarned = Math.max(20, state.lessonXp + 20);
+
         cardContent = [
-          el("span", {
-            class: "badge",
-            style: "align-self:flex-start",
-            text: "Modul Tuntas",
+          el("div", { class: "duo-trophy", text: "🏆" }),
+          el("h2", {
+            class: "center",
+            text: "Luar Biasa! Modul Tuntas!",
           }),
-          el("h2", { text: "Keren! Kamu menyelesaikan semua langkah" }),
-          el("p", {
-            class: "muted",
-            text: `Skor kuis selingan: ${correctCount}/${current.totalQuiz} benar. Kamu bisa mengulang langkah atau menandai modul ini selesai.`,
-          }),
-          el("div", { class: "row wrap" }, [
+          el("div", { class: "duo-summary-grid" }, [
+            el("div", { class: "duo-stat-box" }, [
+              el("span", { class: "small muted", text: "Total XP" }),
+              el("span", { class: "duo-stat-val", text: `+${totalEarned}` }),
+            ]),
+            el("div", { class: "duo-stat-box" }, [
+              el("span", { class: "small muted", text: "Akurasi" }),
+              el("span", { class: "duo-stat-val", text: `${accuracy}%` }),
+            ]),
+            el("div", { class: "duo-stat-box" }, [
+              el("span", { class: "small muted", text: "Nyawa" }),
+              el("span", { class: "duo-stat-val", text: `${state.hearts}/3` }),
+            ]),
+          ]),
+          el("div", { class: "row wrap", style: "justify-content:center" }, [
             el("button", {
               type: "button",
               class: "btn",
               text: mod.completed
-                ? "Kembali ke Daftar Modul"
-                : "Selesaikan Modul & Kembali",
+                ? "Klaim XP & Kembali"
+                : "Klaim XP & Selesaikan Modul",
               onClick: async () => {
+                addXp(totalEarned);
                 if (!mod.completed) {
                   await toggleModule(mod.id, true);
                 }
@@ -984,10 +1105,13 @@
             el("button", {
               type: "button",
               class: "btn btn-outline",
-              text: "Ulangi dari Awal",
+              text: "Ulangi Latihan",
               onClick: () => {
                 state.lessonStep = 0;
-                state.quizAnswers = {};
+                state.hearts = 3;
+                state.lessonXp = 0;
+                state.quizSelected = {};
+                state.quizChecked = {};
                 render();
               },
             }),
@@ -1011,27 +1135,45 @@
                   }
                 },
               }),
-              el("button", {
-                type: "button",
-                class: "btn",
-                disabled: isQuiz && !answered,
-                text:
-                  isQuiz && !answered
-                    ? "Pilih Jawaban Dulu"
-                    : stepIdx === steps.length - 2
-                      ? "Lihat Ringkasan →"
-                      : "Lanjut →",
-                onClick: () => {
-                  if (stepIdx < steps.length - 1) {
-                    state.lessonStep = stepIdx + 1;
-                    render();
-                  }
-                },
-              }),
+              isQuiz && !checked
+                ? el("button", {
+                    type: "button",
+                    class: "btn",
+                    disabled: selected === undefined,
+                    text:
+                      selected === undefined
+                        ? "Pilih Jawaban"
+                        : "Periksa Jawaban",
+                    onClick: () => {
+                      if (selected === undefined) return;
+                      state.quizChecked[current.quizIndex] = true;
+                      if (selected === current.quiz.answerIndex) {
+                        state.lessonXp += 25;
+                      } else {
+                        state.hearts = Math.max(0, state.hearts - 1);
+                      }
+                      render();
+                    },
+                  })
+                : el("button", {
+                    type: "button",
+                    class: "btn",
+                    text:
+                      stepIdx === steps.length - 2
+                        ? "Lihat Hasil →"
+                        : "Lanjut →",
+                    onClick: () => {
+                      if (!isQuiz) state.lessonXp += 10;
+                      if (stepIdx < steps.length - 1) {
+                        state.lessonStep = stepIdx + 1;
+                        render();
+                      }
+                    },
+                  }),
             ]);
 
       tabBody = el("div", { class: "stack" }, [
-        stepProgress,
+        duoHud,
         el("div", { class: cardCls }, cardContent),
         navRow,
       ]);
